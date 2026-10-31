@@ -1,0 +1,262 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../places/domain/place.dart';
+import '../../places/presentation/providers.dart';
+import '../data/route_repository.dart';
+
+final routeRepositoryProvider =
+    Provider<RouteRepository>((ref) => OsrmRouteRepository());
+
+/// Vị trí giả lập khi demo (Bến Ninh Kiều) — dùng khi GPS lỗi hoặc ở xa Cần Thơ.
+const _demoLocation = LatLng(10.0300, 105.7800);
+const _canThoCenter = LatLng(10.0400, 105.7700);
+
+class MapScreen extends ConsumerStatefulWidget {
+  const MapScreen({super.key});
+
+  @override
+  ConsumerState<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends ConsumerState<MapScreen> {
+  final _map = MapController();
+  LatLng? _me;
+  RouteResult? _route;
+  bool _useDemoLocation = false;
+
+  Future<LatLng> _getMyLocation() async {
+    if (_useDemoLocation) return _demoLocation;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return _demoLocation;
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        return _demoLocation;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      );
+      return LatLng(pos.latitude, pos.longitude);
+    } catch (_) {
+      return _demoLocation;
+    }
+  }
+
+  Future<void> _locateMe() async {
+    final me = await _getMyLocation();
+    setState(() => _me = me);
+    _map.move(me, 15);
+  }
+
+  Future<void> _directionsTo(Place p) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final me = _me ?? await _getMyLocation();
+      final r = await ref.read(routeRepositoryProvider).getRoute(me, p.location);
+      setState(() {
+        _me = me;
+        _route = r;
+      });
+      _map.fitCamera(CameraFit.coordinates(
+        coordinates: r.points,
+        padding: const EdgeInsets.all(48),
+      ));
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+          'Đến ${p.name}: ${(r.distanceMeters / 1000).toStringAsFixed(1)} km, '
+          'khoảng ${(r.durationSeconds / 60).round()} phút',
+        ),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Lỗi chỉ đường: $e')));
+    }
+  }
+
+  void _showPopup(Place p) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(p.name, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(p.description, maxLines: 3, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 8),
+            if (p.address != null) Text('Địa chỉ: ${p.address}'),
+            if (p.signatureDish != null) Text('Món nổi bật: ${p.signatureDish}'),
+            if (p.priceRange != null) Text('Giá: ${p.priceRange}'),
+            if (p.openHours != null) Text('Mở cửa: ${p.openHours}'),
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.directions),
+                  label: const Text('Chỉ đường'),
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    _directionsTo(p);
+                  },
+                ),
+              ),
+              if (p.isMain) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton(
+                    child: const Text('Xem chi tiết'),
+                    onPressed: () {
+                      Navigator.pop(sheetCtx);
+                      context.go('/places/${p.id}');
+                    },
+                  ),
+                ),
+              ],
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _selectCluster(Place main) {
+    ref.read(selectedClusterProvider.notifier).state = main.id;
+    _map.move(main.location, 16);
+    _showPopup(main);
+  }
+
+  Marker _marker(Place p, {required bool main}) {
+    final color = switch (p.type) {
+      PlaceType.main => Colors.red,
+      PlaceType.food => Colors.orange,
+      PlaceType.checkin => Colors.purple,
+    };
+    final icon = switch (p.type) {
+      PlaceType.main => Icons.location_on,
+      PlaceType.food => Icons.restaurant,
+      PlaceType.checkin => Icons.photo_camera,
+    };
+    return Marker(
+      point: p.location,
+      width: main ? 44 : 34,
+      height: main ? 44 : 34,
+      child: GestureDetector(
+        onTap: () => main ? _selectCluster(p) : _showPopup(p),
+        child: main
+            ? Icon(icon, color: color, size: 44)
+            : CircleAvatar(
+                backgroundColor: color,
+                child: Icon(icon, color: Colors.white, size: 18),
+              ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mains = ref.watch(mainPlacesProvider).valueOrNull ?? [];
+    final clusterId = ref.watch(selectedClusterProvider);
+    final children = clusterId == null
+        ? <Place>[]
+        : ref.watch(childrenProvider(clusterId)).valueOrNull ?? [];
+    final cluster = mains.where((m) => m.id == clusterId).firstOrNull;
+
+    // Từ trang chi tiết bấm "Xem trên bản đồ" → zoom vào cụm đó.
+    ref.listen(selectedClusterProvider, (_, id) {
+      final target = mains.where((m) => m.id == id).firstOrNull;
+      if (target != null) _map.move(target.location, 16);
+    });
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(cluster?.name ?? 'Bản đồ'),
+        actions: [
+          if (clusterId != null)
+            IconButton(
+              tooltip: 'Xem toàn bộ',
+              icon: const Icon(Icons.zoom_out_map),
+              onPressed: () {
+                ref.read(selectedClusterProvider.notifier).state = null;
+                setState(() => _route = null);
+                _map.move(_canThoCenter, 13);
+              },
+            ),
+          PopupMenuButton<bool>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) => setState(() => _useDemoLocation = v),
+            itemBuilder: (_) => [
+              CheckedPopupMenuItem(
+                value: !_useDemoLocation,
+                checked: _useDemoLocation,
+                child: const Text('Giả lập vị trí (demo)'),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: FlutterMap(
+        mapController: _map,
+        options: MapOptions(
+          initialCenter: cluster?.location ?? _canThoCenter,
+          initialZoom: cluster == null ? 13 : 16,
+        ),
+        children: [
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'vn.cantho.cantho_go',
+          ),
+          if (cluster != null)
+            CircleLayer(circles: [
+              CircleMarker(
+                point: cluster.location,
+                radius: 700,
+                useRadiusInMeter: true,
+                color: Colors.teal.withOpacity(0.08),
+                borderColor: Colors.teal,
+                borderStrokeWidth: 1,
+              ),
+            ]),
+          if (_route != null)
+            PolylineLayer(polylines: [
+              Polyline(points: _route!.points, strokeWidth: 5, color: Colors.blue),
+            ]),
+          MarkerLayer(markers: [
+            ...children.map((c) => _marker(c, main: false)),
+            ...mains.map((m) => _marker(m, main: true)),
+            if (_me != null)
+              Marker(
+                point: _me!,
+                width: 22,
+                height: 22,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.blue,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                  ),
+                ),
+              ),
+          ]),
+          const RichAttributionWidget(attributions: [
+            TextSourceAttribution('© OpenStreetMap contributors'),
+          ]),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Vị trí của tôi',
+        onPressed: _locateMe,
+        child: const Icon(Icons.my_location),
+      ),
+    );
+  }
+}
