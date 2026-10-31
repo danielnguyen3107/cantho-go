@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/env.dart';
 import '../../places/domain/place.dart';
 import '../../places/presentation/providers.dart';
 import '../data/route_repository.dart';
@@ -15,6 +17,11 @@ final routeRepositoryProvider =
 /// Vị trí giả lập khi demo (Bến Ninh Kiều) — dùng khi GPS lỗi hoặc ở xa Cần Thơ.
 const _demoLocation = LatLng(10.0300, 105.7800);
 const _canThoCenter = LatLng(10.0400, 105.7700);
+
+/// Nguồn ô bản đồ (xem Env.cartoKey).
+final _tileUrl = Env.hasCartoKey
+    ? 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${Env.cartoKey}'
+    : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key});
@@ -212,8 +219,17 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         ),
         children: [
           TileLayer(
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            // Có CARTO_KEY → nền CARTO Voyager (đẹp, chạy tốt trên web).
+            // Không có → tile.openstreetmap.org (ổn trên điện thoại, hay bị chặn trên web).
+            urlTemplate: _tileUrl,
+            retinaMode: Env.hasCartoKey && RetinaMode.isHighDensity(context),
+            maxZoom: 20,
             userAgentPackageName: 'vn.cantho.cantho_go',
+            // Hủy tải các ô bản đồ đã trượt khỏi màn hình (mượt hơn trên web)
+            tileProvider: CancellableNetworkTileProvider(),
+            // In lỗi ra terminal nếu ô bản đồ không tải được (dễ chẩn đoán)
+            errorTileCallback: (tile, error, stackTrace) =>
+                debugPrint('[Map] Không tải được ô ${tile.coordinates}: $error'),
           ),
           if (cluster != null)
             CircleLayer(circles: [
@@ -221,7 +237,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 point: cluster.location,
                 radius: 700,
                 useRadiusInMeter: true,
-                color: Colors.teal.withOpacity(0.08),
+                color: Colors.teal.withValues(alpha: 0.08),
                 borderColor: Colors.teal,
                 borderStrokeWidth: 1,
               ),
@@ -249,6 +265,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           ]),
           const RichAttributionWidget(attributions: [
             TextSourceAttribution('© OpenStreetMap contributors'),
+            TextSourceAttribution('© CARTO'),
           ]),
         ],
       ),

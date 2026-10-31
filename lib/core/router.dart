@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/home/presentation/home_screen.dart';
 import '../features/map/presentation/map_screen.dart';
 import '../features/places/presentation/place_detail_screen.dart';
 import '../features/places/presentation/places_list_screen.dart';
 
-/// Điều hướng: 2 tab (Khám phá, Bản đồ) + trang chi tiết.
+/// Điều hướng: 3 tab (Trang chủ, Khám phá, Bản đồ) + trang chi tiết.
 /// Thêm tính năng mới (chatbot, camera, lịch trình) = thêm 1 nhánh ở đây.
 final appRouter = GoRouter(
-  initialLocation: '/places',
+  initialLocation: '/home',
   routes: [
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => _HomeShell(shell: shell),
       branches: [
+        StatefulShellBranch(routes: [
+          GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
+        ]),
         StatefulShellBranch(routes: [
           GoRoute(
             path: '/places',
@@ -47,8 +51,21 @@ class _HomeShell extends StatelessWidget {
         onDestinationSelected: (i) =>
             shell.goBranch(i, initialLocation: i == shell.currentIndex),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Khám phá'),
-          NavigationDestination(icon: Icon(Icons.map_outlined), label: 'Bản đồ'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Trang chủ',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore),
+            label: 'Khám phá',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map),
+            label: 'Bản đồ',
+          ),
         ],
       ),
     );

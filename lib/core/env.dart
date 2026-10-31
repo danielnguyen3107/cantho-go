@@ -7,6 +7,11 @@ class Env {
   static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
+  /// Key nền bản đồ CARTO (miễn phí): https://carto.com/basemaps/apikey
+  static const cartoKey = String.fromEnvironment('CARTO_KEY');
+
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+
+  static bool get hasCartoKey => cartoKey.isNotEmpty;
 }
