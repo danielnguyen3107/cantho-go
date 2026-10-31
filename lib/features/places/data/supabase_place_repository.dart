@@ -15,6 +15,12 @@ class SupabasePlaceRepository implements PlaceRepository {
       rows.map(Place.fromJson).toList();
 
   @override
+  Future<List<Place>> getAll() async {
+    final rows = await _db.from(_view).select().order('sort_order', ascending: true);
+    return _toPlaces(rows);
+  }
+
+  @override
   Future<List<Place>> getMainPlaces() async {
     final rows = await _db
         .from(_view)
