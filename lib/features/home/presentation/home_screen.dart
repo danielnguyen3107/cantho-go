@@ -259,7 +259,7 @@ class _FeaturedPlaces extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return SizedBox(
-      height: 176,
+      height: 184,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,
@@ -277,12 +277,15 @@ class _FeaturedPlaces extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Chỗ dành cho ảnh (task "Ảnh địa điểm" sẽ thay bằng ảnh thật)
-                    Container(
-                      height: 80,
-                      width: double.infinity,
-                      color: cs.primaryContainer,
-                      child: Icon(_iconFor(p), size: 36, color: cs.onPrimaryContainer),
+                    // Chỗ dành cho ảnh (task "Ảnh địa điểm" sẽ thay bằng ảnh thật).
+                    // Expanded: ảnh chiếm phần còn lại sau khi chữ đủ chỗ,
+                    // nên không bị tràn khi người dùng bật cỡ chữ lớn.
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        color: cs.primaryContainer,
+                        child: Icon(_iconFor(p), size: 36, color: cs.onPrimaryContainer),
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.all(12),
@@ -291,6 +294,8 @@ class _FeaturedPlaces extends StatelessWidget {
                         children: [
                           Text(
                             p.category ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)
                                 .textTheme
                                 .labelSmall
@@ -304,6 +309,8 @@ class _FeaturedPlaces extends StatelessWidget {
                           ),
                           if (p.bestTime != null)
                             Text('Nên đi: ${p.bestTime}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.bodySmall),
                         ],
                       ),
