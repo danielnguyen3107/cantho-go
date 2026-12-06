@@ -11,13 +11,45 @@ class RouteResult {
   final double durationSeconds;
 }
 
+/// Lỗi chỉ đường có thông báo dành cho người dùng (không lộ chi tiết kỹ thuật).
+class RouteException implements Exception {
+  const RouteException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 abstract class RouteRepository {
   Future<RouteResult> getRoute(LatLng from, LatLng to);
 }
 
-/// Dùng server OSRM công khai, CHỈ để demo.
+/// Đọc JSON trả về của OSRM. Tách riêng để test được mà không cần mạng.
+RouteResult parseOsrmRoute(Map<String, dynamic> body) {
+  final routes = body['routes'] as List?;
+  // OSRM trả 200 kèm code khác 'Ok' (vd: NoRoute) khi không tìm được tuyến.
+  if (body['code'] != 'Ok' || routes == null || routes.isEmpty) {
+    throw RouteException('Không tìm được tuyến đường (${body['code']})');
+  }
+  final route = routes.first as Map<String, dynamic>;
+  final coords = route['geometry']['coordinates'] as List;
+  return RouteResult(
+    [
+      for (final c in coords)
+        LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+    ],
+    (route['distance'] as num).toDouble(),
+    (route['duration'] as num).toDouble(),
+  );
+}
+
+/// Dùng server OSRM công khai, CHỈ để demo (giới hạn tải, không cam kết hoạt động).
 /// Khi deploy: viết OpenRouteServiceRouteRepository và đổi trong provider.
 class OsrmRouteRepository implements RouteRepository {
+  OsrmRouteRepository({http.Client? client})
+      : _client = client ?? http.Client();
+
+  final http.Client _client;
+
   @override
   Future<RouteResult> getRoute(LatLng from, LatLng to) async {
     final uri = Uri.parse(
@@ -25,24 +57,15 @@ class OsrmRouteRepository implements RouteRepository {
       '${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
       '?overview=full&geometries=geojson',
     );
-    final res = await http.get(uri).timeout(const Duration(seconds: 10));
+    final http.Response res;
+    try {
+      res = await _client.get(uri).timeout(const Duration(seconds: 10));
+    } catch (_) {
+      throw const RouteException('Không kết nối được máy chủ chỉ đường');
+    }
     if (res.statusCode != 200) {
-      throw Exception('Không lấy được tuyến đường (${res.statusCode})');
+      throw RouteException('Máy chủ chỉ đường đang bận (${res.statusCode})');
     }
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
-    // OSRM trả 200 kèm code khác 'Ok' (vd: NoRoute) khi không tìm được tuyến.
-    final routes = body['routes'] as List?;
-    if (body['code'] != 'Ok' || routes == null || routes.isEmpty) {
-      throw Exception('Không tìm được tuyến đường (${body['code']})');
-    }
-    final route = routes.first;
-    final coords = route['geometry']['coordinates'] as List;
-    return RouteResult(
-      coords
-          .map((c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()))
-          .toList(),
-      (route['distance'] as num).toDouble(),
-      (route['duration'] as num).toDouble(),
-    );
+    return parseOsrmRoute(jsonDecode(res.body) as Map<String, dynamic>);
   }
 }
