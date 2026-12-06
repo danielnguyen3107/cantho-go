@@ -34,58 +34,84 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   final _map = MapController();
   LatLng? _me;
   RouteResult? _route;
+  Place? _routeTarget;
+  bool _routing = false;
   bool _useDemoLocation = false;
 
+  /// Lấy vị trí hiện tại. GPS không dùng được → vị trí demo và BÁO cho người dùng
+  /// (trước đây lặng lẽ dùng vị trí demo nên tuyến vẽ sai mà không ai biết).
   Future<LatLng> _getMyLocation() async {
     if (_useDemoLocation) return _demoLocation;
+    String? reason;
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) return _demoLocation;
-      var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        reason = 'Dịch vụ vị trí đang tắt';
+      } else {
+        var perm = await Geolocator.checkPermission();
+        if (perm == LocationPermission.denied) {
+          perm = await Geolocator.requestPermission();
+        }
+        if (perm == LocationPermission.denied ||
+            perm == LocationPermission.deniedForever) {
+          reason = 'Chưa cấp quyền vị trí';
+        } else {
+          final pos = await Geolocator.getCurrentPosition(
+            locationSettings:
+                const LocationSettings(accuracy: LocationAccuracy.high),
+          );
+          return LatLng(pos.latitude, pos.longitude);
+        }
       }
-      if (perm == LocationPermission.denied ||
-          perm == LocationPermission.deniedForever) {
-        return _demoLocation;
-      }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      );
-      return LatLng(pos.latitude, pos.longitude);
     } catch (_) {
-      return _demoLocation;
+      reason = 'Không lấy được vị trí';
     }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$reason — dùng vị trí demo (Bến Ninh Kiều)'),
+      ));
+    }
+    return _demoLocation;
   }
 
   Future<void> _locateMe() async {
     final me = await _getMyLocation();
+    if (!mounted) return;
     setState(() => _me = me);
     _map.move(me, 15);
   }
 
   Future<void> _directionsTo(Place p) async {
+    if (_routing) return; // chặn bấm liên tục gửi nhiều yêu cầu
+    setState(() => _routing = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final me = _me ?? await _getMyLocation();
-      final r = await ref.read(routeRepositoryProvider).getRoute(me, p.location);
+      // Luôn lấy vị trí mới: người dùng có thể đã di chuyển hoặc đổi chế độ demo.
+      final me = await _getMyLocation();
+      final r =
+          await ref.read(routeRepositoryProvider).getRoute(me, p.location);
+      if (!mounted) return;
       setState(() {
         _me = me;
         _route = r;
+        _routeTarget = p;
       });
       _map.fitCamera(CameraFit.coordinates(
-        coordinates: r.points,
-        padding: const EdgeInsets.all(48),
-      ));
-      messenger.showSnackBar(SnackBar(
-        content: Text(
-          'Đến ${p.name}: ${(r.distanceMeters / 1000).toStringAsFixed(1)} km, '
-          'khoảng ${(r.durationSeconds / 60).round()} phút',
-        ),
+        coordinates: [me, ...r.points],
+        padding: const EdgeInsets.fromLTRB(48, 48, 48, 160),
       ));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Lỗi chỉ đường: $e')));
+      final msg =
+          e is RouteException ? e.message : 'Lỗi chỉ đường, thử lại sau';
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _routing = false);
     }
   }
+
+  void _clearRoute() => setState(() {
+        _route = null;
+        _routeTarget = null;
+      });
 
   void _showPopup(Place p) {
     showModalBottomSheet(
@@ -102,7 +128,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             Text(p.description, maxLines: 3, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 8),
             if (p.address != null) Text('Địa chỉ: ${p.address}'),
-            if (p.signatureDish != null) Text('Món nổi bật: ${p.signatureDish}'),
+            if (p.signatureDish != null)
+              Text('Món nổi bật: ${p.signatureDish}'),
             if (p.priceRange != null) Text('Giá: ${p.priceRange}'),
             if (p.openHours != null) Text('Mở cửa: ${p.openHours}'),
             const SizedBox(height: 16),
@@ -194,13 +221,18 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               icon: const Icon(Icons.zoom_out_map),
               onPressed: () {
                 ref.read(selectedClusterProvider.notifier).state = null;
-                setState(() => _route = null);
+                _clearRoute();
                 _map.move(_canThoCenter, 13);
               },
             ),
           PopupMenuButton<bool>(
             icon: const Icon(Icons.more_vert),
-            onSelected: (v) => setState(() => _useDemoLocation = v),
+            onSelected: (v) => setState(() {
+              _useDemoLocation = v;
+              _me = null; // vị trí cũ không còn đúng chế độ mới
+              _route = null;
+              _routeTarget = null;
+            }),
             itemBuilder: (_) => [
               CheckedPopupMenuItem(
                 value: !_useDemoLocation,
@@ -211,68 +243,120 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           ),
         ],
       ),
-      body: FlutterMap(
-        mapController: _map,
-        options: MapOptions(
-          initialCenter: cluster?.location ?? _canThoCenter,
-          initialZoom: cluster == null ? 13 : 16,
-        ),
-        children: [
-          TileLayer(
-            // Có CARTO_KEY → nền CARTO Voyager (đẹp, chạy tốt trên web).
-            // Không có → tile.openstreetmap.org (ổn trên điện thoại, hay bị chặn trên web).
-            urlTemplate: _tileUrl,
-            retinaMode: Env.hasCartoKey && RetinaMode.isHighDensity(context),
-            maxZoom: 20,
-            userAgentPackageName: 'vn.cantho.cantho_go',
-            // Hủy tải các ô bản đồ đã trượt khỏi màn hình (mượt hơn trên web)
-            tileProvider: CancellableNetworkTileProvider(),
-            // In lỗi ra terminal nếu ô bản đồ không tải được (dễ chẩn đoán)
-            errorTileCallback: (tile, error, stackTrace) =>
-                debugPrint('[Map] Không tải được ô ${tile.coordinates}: $error'),
+      body: Stack(children: [
+        FlutterMap(
+          mapController: _map,
+          options: MapOptions(
+            initialCenter: cluster?.location ?? _canThoCenter,
+            initialZoom: cluster == null ? 13 : 16,
           ),
-          if (cluster != null)
-            CircleLayer(circles: [
-              CircleMarker(
-                point: cluster.location,
-                radius: 700,
-                useRadiusInMeter: true,
-                color: Colors.teal.withValues(alpha: 0.08),
-                borderColor: Colors.teal,
-                borderStrokeWidth: 1,
-              ),
-            ]),
-          if (_route != null)
-            PolylineLayer(polylines: [
-              Polyline(points: _route!.points, strokeWidth: 5, color: Colors.blue),
-            ]),
-          MarkerLayer(markers: [
-            ...children.map((c) => _marker(c, main: false)),
-            ...mains.map((m) => _marker(m, main: true)),
-            if (_me != null)
-              Marker(
-                point: _me!,
-                width: 22,
-                height: 22,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.blue,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 3),
+          children: [
+            TileLayer(
+              // Có CARTO_KEY → nền CARTO Voyager (đẹp, chạy tốt trên web).
+              // Không có → tile.openstreetmap.org (ổn trên điện thoại, hay bị chặn trên web).
+              urlTemplate: _tileUrl,
+              retinaMode: Env.hasCartoKey && RetinaMode.isHighDensity(context),
+              maxZoom: 20,
+              userAgentPackageName: 'vn.cantho.cantho_go',
+              // Hủy tải các ô bản đồ đã trượt khỏi màn hình (mượt hơn trên web)
+              tileProvider: CancellableNetworkTileProvider(),
+              // In lỗi ra terminal nếu ô bản đồ không tải được (dễ chẩn đoán)
+              errorTileCallback: (tile, error, stackTrace) => debugPrint(
+                  '[Map] Không tải được ô ${tile.coordinates}: $error'),
+            ),
+            if (cluster != null)
+              CircleLayer(circles: [
+                CircleMarker(
+                  point: cluster.location,
+                  radius: 700,
+                  useRadiusInMeter: true,
+                  color: Colors.teal.withValues(alpha: 0.08),
+                  borderColor: Colors.teal,
+                  borderStrokeWidth: 1,
+                ),
+              ]),
+            if (_route != null)
+              PolylineLayer(polylines: [
+                Polyline(
+                    points: _route!.points, strokeWidth: 5, color: Colors.blue),
+              ]),
+            MarkerLayer(markers: [
+              ...children.map((c) => _marker(c, main: false)),
+              ...mains.map((m) => _marker(m, main: true)),
+              if (_me != null)
+                Marker(
+                  point: _me!,
+                  width: 22,
+                  height: 22,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.blue,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 3),
+                    ),
                   ),
                 ),
-              ),
-          ]),
-          const RichAttributionWidget(attributions: [
-            TextSourceAttribution('© OpenStreetMap contributors'),
-            TextSourceAttribution('© CARTO'),
-          ]),
-        ],
-      ),
+            ]),
+            const RichAttributionWidget(attributions: [
+              TextSourceAttribution('© OpenStreetMap contributors'),
+              TextSourceAttribution('© CARTO'),
+            ]),
+          ],
+        ),
+        if (_routing) const LinearProgressIndicator(),
+        if (_route != null && _routeTarget != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: _RouteCard(
+              target: _routeTarget!,
+              route: _route!,
+              onClose: _clearRoute,
+            ),
+          ),
+      ]),
+      floatingActionButtonLocation: _route != null
+          ? FloatingActionButtonLocation.endTop
+          : FloatingActionButtonLocation.endFloat,
       floatingActionButton: FloatingActionButton(
         tooltip: 'Vị trí của tôi',
         onPressed: _locateMe,
         child: const Icon(Icons.my_location),
+      ),
+    );
+  }
+}
+
+/// Thẻ thông tin tuyến: giữ trên màn hình đến khi người dùng đóng
+/// (trước đây chỉ hiện SnackBar vài giây rồi mất).
+class _RouteCard extends StatelessWidget {
+  const _RouteCard({
+    required this.target,
+    required this.route,
+    required this.onClose,
+  });
+
+  final Place target;
+  final RouteResult route;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final km = (route.distanceMeters / 1000).toStringAsFixed(1);
+    final min = (route.durationSeconds / 60).round();
+    return Card(
+      elevation: 4,
+      child: ListTile(
+        leading: const Icon(Icons.directions_car),
+        title: Text(target.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text('$km km · khoảng $min phút', style: t.bodyMedium),
+        trailing: IconButton(
+          tooltip: 'Xóa tuyến',
+          icon: const Icon(Icons.close),
+          onPressed: onClose,
+        ),
       ),
     );
   }
