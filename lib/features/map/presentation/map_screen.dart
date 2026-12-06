@@ -277,6 +277,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               ]),
             if (_route != null)
               PolylineLayer(polylines: [
+                // Đoạn nét đứt: từ vị trí thật tới điểm bắt đầu trên đường
+                // (OSRM "bắt dính" điểm xuất phát vào con đường gần nhất).
+                if (_me != null)
+                  Polyline(
+                    points: [_me!, _route!.points.first],
+                    strokeWidth: 3,
+                    color: Colors.blue,
+                    pattern: const StrokePattern.dotted(),
+                  ),
                 Polyline(
                     points: _route!.points, strokeWidth: 5, color: Colors.blue),
               ]),
@@ -316,13 +325,14 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ),
           ),
       ]),
-      floatingActionButtonLocation: _route != null
-          ? FloatingActionButtonLocation.endTop
-          : FloatingActionButtonLocation.endFloat,
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Vị trí của tôi',
-        onPressed: _locateMe,
-        child: const Icon(Icons.my_location),
+      // Có thẻ tuyến → đẩy nút lên trên thẻ (không che nút trên AppBar).
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: _route != null ? 72 : 0),
+        child: FloatingActionButton(
+          tooltip: 'Vị trí của tôi',
+          onPressed: _locateMe,
+          child: const Icon(Icons.my_location),
+        ),
       ),
     );
   }
