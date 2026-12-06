@@ -29,7 +29,13 @@ class OsrmRouteRepository implements RouteRepository {
     if (res.statusCode != 200) {
       throw Exception('Không lấy được tuyến đường (${res.statusCode})');
     }
-    final route = (jsonDecode(res.body)['routes'] as List).first;
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    // OSRM trả 200 kèm code khác 'Ok' (vd: NoRoute) khi không tìm được tuyến.
+    final routes = body['routes'] as List?;
+    if (body['code'] != 'Ok' || routes == null || routes.isEmpty) {
+      throw Exception('Không tìm được tuyến đường (${body['code']})');
+    }
+    final route = routes.first;
     final coords = route['geometry']['coordinates'] as List;
     return RouteResult(
       coords

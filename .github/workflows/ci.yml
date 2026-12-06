@@ -1,0 +1,30 @@
+# Kiểm tra tự động cho mọi Pull Request và mỗi lần push lên main:
+# phân tích tĩnh (flutter analyze) + chạy test (flutter test).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  analyze-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Cài gói
+        run: flutter pub get
+
+      - name: Phân tích tĩnh
+        run: flutter analyze
+
+      # Test bằng dữ liệu Mock (không cần env.json / key Supabase)
+      - name: Chạy test
+        run: flutter test
