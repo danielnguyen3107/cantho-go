@@ -11,7 +11,7 @@ Future<void> main() async {
   if (Env.hasSupabase) {
     await Supabase.initialize(
       url: Env.supabaseUrl,
-      anonKey: Env.supabaseAnonKey,
+      publishableKey: Env.supabaseAnonKey,
     );
     debugPrint('[CầnThơ Go] Nguồn dữ liệu: Supabase');
   } else {
