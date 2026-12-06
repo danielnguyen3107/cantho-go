@@ -20,7 +20,8 @@ class TimeWindow {
 /// Chuỗi không đúng dạng (vd "Buổi sáng") → null.
 TimeWindow? parseTimeWindow(String? text) {
   if (text == null) return null;
-  final m = RegExp(r'(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})').firstMatch(text);
+  final m =
+      RegExp(r'(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})').firstMatch(text);
   if (m == null) return null;
   int toMin(String h, String mm) => int.parse(h) * 60 + int.parse(mm);
   return TimeWindow(

@@ -21,6 +21,7 @@ class Place {
     this.tips,
     this.signatureDish,
     this.priceRange,
+    this.images = const [],
   });
 
   final String id; // slug, vd: ben-ninh-kieu
@@ -38,9 +39,18 @@ class Place {
   final String? signatureDish; // chỉ ở quán ăn
   final String? priceRange; // chỉ ở quán ăn
 
+  /// URL ảnh đầy đủ, ảnh đầu tiên là ảnh bìa. Rỗng = chưa có ảnh.
+  final List<String> images;
+
   bool get isMain => type == PlaceType.main;
 
-  factory Place.fromJson(Map<String, dynamic> j) => Place(
+  /// [resolveImage]: đổi đường dẫn lưu trong DB (vd `ben-ninh-kieu/1.jpg`)
+  /// thành URL đầy đủ. Tầng Data truyền vào, để Domain không phụ thuộc Supabase.
+  factory Place.fromJson(
+    Map<String, dynamic> j, {
+    String Function(String path)? resolveImage,
+  }) =>
+      Place(
         id: j['slug'] as String,
         type: PlaceType.values.byName(j['type'] as String),
         parentId: j['parent_slug'] as String?,
@@ -58,5 +68,12 @@ class Place {
         tips: j['tips'] as String?,
         signatureDish: j['signature_dish'] as String?,
         priceRange: j['price_range'] as String?,
+        images: [
+          for (final path in (j['images'] as List?) ?? const [])
+            if (path is String && path.isNotEmpty)
+              resolveImage == null || path.startsWith('http')
+                  ? path
+                  : resolveImage(path),
+        ],
       );
 }

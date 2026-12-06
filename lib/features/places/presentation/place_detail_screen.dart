@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../domain/place.dart';
+import 'place_image.dart';
 import 'providers.dart';
 
 class PlaceDetailScreen extends ConsumerWidget {
@@ -38,6 +39,11 @@ class _Body extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: PlaceGallery(place: place, height: 220),
+        ),
+        const SizedBox(height: 16),
         Text(place.name, style: t.headlineSmall),
         const SizedBox(height: 12),
         Text(place.description),
@@ -92,7 +98,7 @@ class _Body extends ConsumerWidget {
         Text(title, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         SizedBox(
-          height: 120,
+          height: 210,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: items.length,
@@ -102,22 +108,33 @@ class _Body extends ConsumerWidget {
               return SizedBox(
                 width: 220,
                 child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(c.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                        const Spacer(),
-                        if (c.signatureDish != null)
-                          Text('Món: ${c.signatureDish}'),
-                        if (c.priceRange != null) Text(c.priceRange!),
-                        if (c.bestTime != null) Text('Nên đến: ${c.bestTime}'),
-                      ],
-                    ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      PlaceImage(place: c, height: 90),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(c.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600)),
+                              const Spacer(),
+                              if (c.signatureDish != null)
+                                Text('Món: ${c.signatureDish}'),
+                              if (c.priceRange != null) Text(c.priceRange!),
+                              if (c.bestTime != null)
+                                Text('Nên đến: ${c.bestTime}'),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );

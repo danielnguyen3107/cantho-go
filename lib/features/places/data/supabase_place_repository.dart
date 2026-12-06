@@ -11,12 +11,22 @@ class SupabasePlaceRepository implements PlaceRepository {
   final SupabaseClient _db;
   static const _view = 'places_view';
 
+  /// Bucket Supabase Storage chứa ảnh (xem supabase/03_storage.sql).
+  static const imageBucket = 'place-images';
+
+  String _imageUrl(String path) =>
+      _db.storage.from(imageBucket).getPublicUrl(path);
+
+  Place _toPlace(Map<String, dynamic> row) =>
+      Place.fromJson(row, resolveImage: _imageUrl);
+
   List<Place> _toPlaces(List<Map<String, dynamic>> rows) =>
-      rows.map(Place.fromJson).toList();
+      rows.map(_toPlace).toList();
 
   @override
   Future<List<Place>> getAll() async {
-    final rows = await _db.from(_view).select().order('sort_order', ascending: true);
+    final rows =
+        await _db.from(_view).select().order('sort_order', ascending: true);
     return _toPlaces(rows);
   }
 
@@ -43,6 +53,6 @@ class SupabasePlaceRepository implements PlaceRepository {
   @override
   Future<Place?> getById(String id) async {
     final row = await _db.from(_view).select().eq('slug', id).maybeSingle();
-    return row == null ? null : Place.fromJson(row);
+    return row == null ? null : _toPlace(row);
   }
 }

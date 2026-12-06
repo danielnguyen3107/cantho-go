@@ -26,10 +26,14 @@ void main() {
   final all = [
     _p('ben-ninh-kieu', PlaceType.main, 'Bến Ninh Kiều'),
     _p('cho-noi', PlaceType.main, 'Chợ nổi Cái Răng'),
-    _p('cau-di-bo', PlaceType.checkin, 'Cầu đi bộ Ninh Kiều', parent: 'ben-ninh-kieu'),
+    _p('cau-di-bo', PlaceType.checkin, 'Cầu đi bộ Ninh Kiều',
+        parent: 'ben-ninh-kieu'),
     _p('nem', PlaceType.food, 'Nem nướng Thanh Vân',
-        parent: 'ben-ninh-kieu', dish: 'Nem nướng', address: '17 Đại lộ Hòa Bình'),
-    _p('hu-tieu', PlaceType.food, 'Hủ tiếu Sáu Hoài', parent: 'cho-noi', dish: 'Hủ tiếu'),
+        parent: 'ben-ninh-kieu',
+        dish: 'Nem nướng',
+        address: '17 Đại lộ Hòa Bình'),
+    _p('hu-tieu', PlaceType.food, 'Hủ tiếu Sáu Hoài',
+        parent: 'cho-noi', dish: 'Hủ tiếu'),
   ];
 
   List<String> ids(List<Place> l) => l.map((p) => p.id).toList();
@@ -74,7 +78,8 @@ void main() {
     });
 
     test('kết hợp từ khóa và loại', () {
-      expect(ids(filterPlaces(all, query: 'ninh kieu', type: PlaceType.checkin)),
+      expect(
+          ids(filterPlaces(all, query: 'ninh kieu', type: PlaceType.checkin)),
           ['cau-di-bo']);
     });
 
