@@ -197,7 +197,7 @@ class _QuickActions extends StatelessWidget {
           _ActionTile(
             icon: Icons.chat_bubble_outline,
             label: 'Trợ lý AI',
-            onTap: () => _comingSoon(context, 'Trợ lý AI'),
+            onTap: () => context.push('/chat'),
           ),
         ],
       ),
