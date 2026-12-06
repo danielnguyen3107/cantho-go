@@ -87,10 +87,8 @@ class _Hero extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 'Khám phá Cần Thơ',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineMedium
-                    ?.copyWith(color: cs.onPrimary, fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    color: cs.onPrimary, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
@@ -147,7 +145,8 @@ class _SuggestionCard extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                     ),
-                    Text(p.name, style: Theme.of(context).textTheme.titleMedium),
+                    Text(p.name,
+                        style: Theme.of(context).textTheme.titleMedium),
                     Text('Nên đi: ${suggestion.window}',
                         style: Theme.of(context).textTheme.bodySmall),
                   ],
@@ -207,7 +206,8 @@ class _QuickActions extends StatelessWidget {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.icon, required this.label, required this.onTap});
+  const _ActionTile(
+      {required this.icon, required this.label, required this.onTap});
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -284,7 +284,8 @@ class _FeaturedPlaces extends StatelessWidget {
                       child: Container(
                         width: double.infinity,
                         color: cs.primaryContainer,
-                        child: Icon(_iconFor(p), size: 36, color: cs.onPrimaryContainer),
+                        child: Icon(_iconFor(p),
+                            size: 36, color: cs.onPrimaryContainer),
                       ),
                     ),
                     Padding(
@@ -345,15 +346,15 @@ class _FoodList extends ConsumerWidget {
         ),
       ),
       error: (e, _) => SliverToBoxAdapter(
-        child: Padding(padding: const EdgeInsets.all(16), child: Text('Lỗi: $e')),
+        child:
+            Padding(padding: const EdgeInsets.all(16), child: Text('Lỗi: $e')),
       ),
       data: (list) => SliverList.builder(
         itemCount: list.length,
         itemBuilder: (context, i) {
           final f = list[i];
-          final subtitle = [f.signatureDish, f.priceRange]
-              .whereType<String>()
-              .join(' · ');
+          final subtitle =
+              [f.signatureDish, f.priceRange].whereType<String>().join(' · ');
           return ListTile(
             leading: CircleAvatar(
               backgroundColor: cs.tertiaryContainer,
@@ -405,7 +406,8 @@ class _ErrorView extends StatelessWidget {
           children: [
             const Icon(Icons.cloud_off, size: 48),
             const SizedBox(height: 12),
-            Text('Không tải được dữ liệu', style: Theme.of(context).textTheme.titleMedium),
+            Text('Không tải được dữ liệu',
+                style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(message, textAlign: TextAlign.center, maxLines: 3),
             const SizedBox(height: 16),

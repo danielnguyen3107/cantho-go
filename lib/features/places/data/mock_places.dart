@@ -44,8 +44,10 @@ const mockPlaces = <Place>[
     type: PlaceType.food,
     parentId: 'ben-ninh-kieu',
     name: 'Chợ đêm Tây Đô (chợ đêm Ninh Kiều)',
-    address: 'Khu vực đường Hai Bà Trưng – Nguyễn Thái Học – Trần Phú, Ninh Kiều',
-    description: 'Chợ đêm sát bến Ninh Kiều với nhiều hàng ăn vặt, đồ nướng, trái cây.',
+    address:
+        'Khu vực đường Hai Bà Trưng – Nguyễn Thái Học – Trần Phú, Ninh Kiều',
+    description:
+        'Chợ đêm sát bến Ninh Kiều với nhiều hàng ăn vặt, đồ nướng, trái cây.',
     location: LatLng(10.0318, 105.7866), // TODO: kiểm tra
     signatureDish: 'Đồ nướng, ăn vặt',
     priceRange: 'Bình dân',
@@ -57,7 +59,8 @@ const mockPlaces = <Place>[
     parentId: 'ben-ninh-kieu',
     name: 'Nem nướng Thanh Vân',
     address: '17 Đại lộ Hòa Bình, Ninh Kiều',
-    description: 'Quán nem nướng lâu năm ở trung tâm, cách bến Ninh Kiều vài trăm mét.',
+    description:
+        'Quán nem nướng lâu năm ở trung tâm, cách bến Ninh Kiều vài trăm mét.',
     location: LatLng(10.0334, 105.7836), // TODO: kiểm tra
     signatureDish: 'Nem nướng',
     priceRange: 'Bình dân', // TODO: cập nhật giá cụ thể
@@ -70,8 +73,7 @@ const mockPlaces = <Place>[
     name: 'Chợ nổi Cái Răng',
     category: 'Sông nước',
     address: 'Sông Cái Răng, quận Cái Răng (khu vực gần cầu Cái Răng)',
-    description:
-        'Chợ nổi trên sông, ghe xuồng buôn bán nông sản và trái cây. '
+    description: 'Chợ nổi trên sông, ghe xuồng buôn bán nông sản và trái cây. '
         'Mỗi ghe treo hàng trên "cây bẹo" để báo mình bán gì. '
         'Trên chợ có ghe bán hủ tiếu, bún riêu, cà phê, trái cây cắt sẵn.',
     location: LatLng(10.0034, 105.7451), // TODO: kiểm tra
@@ -87,7 +89,8 @@ const mockPlaces = <Place>[
     parentId: 'cho-noi-cai-rang',
     name: 'Hủ tiếu Sáu Hoài (lò hủ tiếu)',
     address: '476/14 Lộ Vòng Cung, An Bình, Ninh Kiều',
-    description: 'Lò hủ tiếu truyền thống, xem làm hủ tiếu thủ công và ăn tại chỗ; '
+    description:
+        'Lò hủ tiếu truyền thống, xem làm hủ tiếu thủ công và ăn tại chỗ; '
         'thường được ghép trong tour chợ nổi.',
     location: LatLng(10.0128, 105.7400), // TODO: kiểm tra
     signatureDish: 'Hủ tiếu, pizza hủ tiếu',
@@ -120,7 +123,8 @@ const mockPlaces = <Place>[
     openHours: '7:30–10:30, 13:30–17:30',
     ticketPrice: 'Chưa xác nhận', // TODO
     bestTime: '8:00–10:00',
-    tips: 'Ăn mặc lịch sự; kết hợp ghé Nhà cổ Bình Thủy gần đó (nghỉ trưa 12:00–14:00).',
+    tips:
+        'Ăn mặc lịch sự; kết hợp ghé Nhà cổ Bình Thủy gần đó (nghỉ trưa 12:00–14:00).',
   ),
   Place(
     id: 'nha-co-binh-thuy',
@@ -128,7 +132,8 @@ const mockPlaces = <Place>[
     parentId: 'dinh-binh-thuy',
     name: 'Nhà cổ Bình Thủy',
     address: 'Đường Bùi Hữu Nghĩa, Bình Thủy',
-    description: 'Nhà cổ của gia tộc họ Dương xây năm 1870, kiến trúc Pháp kết hợp Việt; '
+    description:
+        'Nhà cổ của gia tộc họ Dương xây năm 1870, kiến trúc Pháp kết hợp Việt; '
         'từng là bối cảnh nhiều bộ phim nổi tiếng.',
     location: LatLng(10.0725, 105.7480), // TODO: kiểm tra
     openHours: '8:00–12:00, 14:00–18:00',

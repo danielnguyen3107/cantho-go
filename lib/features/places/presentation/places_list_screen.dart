@@ -201,7 +201,8 @@ class _MainPlaceCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(p.name, style: t.titleLarge),
                 const SizedBox(height: 4),
-                Text(p.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(p.description,
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (p.bestTime != null) ...[
                   const SizedBox(height: 8),
                   Row(children: [
