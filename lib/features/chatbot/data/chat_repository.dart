@@ -17,7 +17,7 @@ String stripMarkdown(String text) => text
 
 abstract class ChatRepository {
   /// [history] gồm cả câu hỏi mới nhất ở cuối.
-  Future<String> ask(List<ChatMessage> history);
+  Future<ChatReply> ask(List<ChatMessage> history);
 }
 
 class ChatException implements Exception {
@@ -33,15 +33,21 @@ class SupabaseChatRepository implements ChatRepository {
   final SupabaseClient _db;
 
   @override
-  Future<String> ask(List<ChatMessage> history) async {
+  Future<ChatReply> ask(List<ChatMessage> history) async {
     try {
       final res = await _db.functions.invoke(
         'chat',
         body: {'messages': history.map((m) => m.toJson()).toList()},
       ).timeout(const Duration(seconds: 60));
-      final reply = (res.data as Map?)?['reply'];
+      final data = res.data as Map?;
+      final reply = data?['reply'];
       if (reply is String && reply.trim().isNotEmpty) {
-        return stripMarkdown(reply);
+        final places = data?['places'];
+        return ChatReply(
+          stripMarkdown(reply),
+          places:
+              places is List ? places.whereType<String>().toList() : const [],
+        );
       }
       throw const ChatException('Trợ lý chưa trả lời được, thử lại nhé');
     } on FunctionException catch (e) {
@@ -63,9 +69,9 @@ class SupabaseChatRepository implements ChatRepository {
 /// Dùng khi chưa cấu hình Supabase (và khi test): trả lời cố định.
 class MockChatRepository implements ChatRepository {
   @override
-  Future<String> ask(List<ChatMessage> history) async {
+  Future<ChatReply> ask(List<ChatMessage> history) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    return 'Đây là câu trả lời mẫu (chế độ Mock). '
-        'Chạy app với env.json để hỏi trợ lý AI thật.';
+    return const ChatReply('Đây là câu trả lời mẫu (chế độ Mock). '
+        'Chạy app với env.json để hỏi trợ lý AI thật.');
   }
 }

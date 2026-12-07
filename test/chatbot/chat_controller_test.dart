@@ -11,10 +11,10 @@ class _FakeRepo implements ChatRepository {
   List<ChatMessage>? lastHistory;
 
   @override
-  Future<String> ask(List<ChatMessage> history) async {
+  Future<ChatReply> ask(List<ChatMessage> history) async {
     lastHistory = history;
     if (fail) throw const ChatException('lỗi giả');
-    return 'trả lời';
+    return const ChatReply('trả lời', places: ['ben-ninh-kieu']);
   }
 }
 
@@ -32,6 +32,7 @@ void main() {
     await c.read(chatControllerProvider.notifier).send('  Xin chào  ');
     final s = c.read(chatControllerProvider);
     expect(s.messages.map((m) => m.text), ['Xin chào', 'trả lời']);
+    expect(s.messages.last.places, ['ben-ninh-kieu']);
     expect(s.sending, isFalse);
   });
 

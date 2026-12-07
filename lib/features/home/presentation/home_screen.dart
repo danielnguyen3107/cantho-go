@@ -454,7 +454,8 @@ class _FoodList extends ConsumerWidget {
             // Ảnh món đặc trưng của quán (chưa có ảnh → ô màu kèm biểu tượng).
             leading: ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.tag),
-              child: SizedBox.square(dimension: 52, child: PlaceImage(place: f)),
+              child:
+                  SizedBox.square(dimension: 52, child: PlaceImage(place: f)),
             ),
             title: Text(f.name, style: t.titleSmall),
             subtitle: subtitle.isEmpty
