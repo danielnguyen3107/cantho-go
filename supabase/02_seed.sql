@@ -1,5 +1,5 @@
 -- =====================================================================
--- CầnThơ Go — Dữ liệu ban đầu (3 cụm, 7 điểm phụ, 4 món ăn)
+-- CầnThơ Go — Dữ liệu ban đầu (3 cụm, 6 điểm phụ, 3 món ăn)
 -- Chạy SAU 01_schema.sql. Chạy lại được: dữ liệu cũ được cập nhật theo slug.
 --
 -- LƯU Ý: tọa độ đang là ƯỚC LƯỢNG. Sửa sau trong Table Editor, hoặc:
@@ -88,11 +88,11 @@ from (values
    'Chợ đêm sát bến Ninh Kiều với nhiều hàng ăn vặt, đồ nướng, trái cây.',
    'Khu vực đường Hai Bà Trưng – Nguyễn Thái Học – Trần Phú, Ninh Kiều', 10.0318, 105.7866,
    'Từ khoảng 16:00 đến khuya', null, null, 'Đồ nướng, ăn vặt', 'Bình dân', 2),
-  ('nem-nuong-thanh-van', 'food', 'ben-ninh-kieu', 'an_uong',
-   'Nem nướng Thanh Vân',
-   'Quán nem nướng lâu năm ở trung tâm, cách bến Ninh Kiều vài trăm mét.',
-   '17 Đại lộ Hòa Bình, Ninh Kiều', 10.0334, 105.7836,
-   null, null, null, 'Nem nướng', 'Bình dân', 3),
+  ('bun-mam-cho-sat', 'food', 'ben-ninh-kieu', 'an_uong',
+   'Bún mắm Chợ Sắt',
+   'Quán bún mắm gia truyền hơn 40 năm, nằm trong hẻm, không có biển hiệu. Mỗi ngày chỉ nấu một nồi nước lèo, hết là nghỉ.',
+   'Hẻm đường Điện Biên Phủ, gần chợ sắt An Lạc, Ninh Kiều', 10.0395, 105.7790,
+   'Từ 12:00, thường hết khoảng 14:00', null, null, 'Bún mắm', '38.000 đ/tô', 3),
 
   -- Cụm Chợ nổi Cái Răng
   ('hu-tieu-sau-hoai', 'food', 'cho-noi-cai-rang', 'an_uong',
@@ -111,12 +111,7 @@ from (values
    'Nhà cổ Bình Thủy',
    'Nhà cổ của gia tộc họ Dương xây năm 1870, kiến trúc Pháp kết hợp Việt; từng là bối cảnh nhiều bộ phim nổi tiếng.',
    'Đường Bùi Hữu Nghĩa, Bình Thủy', 10.0725, 105.7480,
-   '8:00–12:00, 14:00–18:00', '15.000 đ', 'Buổi sáng', null, null, 1),
-  ('bo-tung-xeo-nu-nhi-hong', 'food', 'dinh-binh-thuy', 'an_uong',
-   'Bò tùng xẻo Nữ Nhi Hồng',
-   'Bò nướng trên bếp than tại bàn, ăn kèm rượu Nữ Nhi Hồng.',
-   '202 Võ Văn Kiệt, An Thới, Bình Thủy', 10.0525, 105.7600,
-   null, null, null, 'Bò tùng xẻo', 'Tầm trung', 2)
+   '8:00–12:00, 14:00–18:00', '15.000 đ', 'Buổi sáng', null, null, 1)
 ) as v(slug, type, parent_slug, category_code, name, description, address, lat, lng,
        open_hours, ticket_price, best_time, signature_dish, price_range, sort_order)
 on conflict (slug) do update set
@@ -131,23 +126,21 @@ on conflict (slug) do update set
 -- Món ăn + quán bán món đó
 -- ---------------------------------------------------------------------
 insert into public.dishes (slug, name, description) values
-  ('nem-nuong',   '{"vi": "Nem nướng",   "en": "Grilled pork sausage"}', '{"vi": "Nem heo nướng than, cuốn bánh tráng với rau sống."}'),
+  ('bun-mam',     '{"vi": "Bún mắm",     "en": "Fermented fish noodle soup"}', '{"vi": "Bún nước lèo nấu từ mắm cá linh, cá sặc, ăn kèm heo quay, tôm, cà tím và nhiều rau."}'),
   ('hu-tieu',     '{"vi": "Hủ tiếu",     "en": "Hu tieu noodle soup"}',  '{"vi": "Sợi hủ tiếu làm từ gạo, đặc sản miền Tây."}'),
-  ('lau-mam',     '{"vi": "Lẩu mắm",     "en": "Fermented fish hotpot"}','{"vi": "Lẩu nấu từ mắm cá linh, cá sặc, ăn kèm nhiều loại rau."}'),
-  ('bo-tung-xeo', '{"vi": "Bò tùng xẻo", "en": "Table-grilled beef"}',   '{"vi": "Thịt bò nướng tại bàn trên bếp than."}')
+  ('lau-mam',     '{"vi": "Lẩu mắm",     "en": "Fermented fish hotpot"}','{"vi": "Lẩu nấu từ mắm cá linh, cá sặc, ăn kèm nhiều loại rau."}')
 on conflict (slug) do update set name = excluded.name, description = excluded.description;
 
 insert into public.place_dishes (place_id, dish_id, is_signature)
 select p.id, d.id, true
 from (values
-  ('nem-nuong-thanh-van',     'nem-nuong'),
+  ('bun-mam-cho-sat',         'bun-mam'),
   ('hu-tieu-sau-hoai',        'hu-tieu'),
-  ('lau-mam-da-ly',           'lau-mam'),
-  ('bo-tung-xeo-nu-nhi-hong', 'bo-tung-xeo')
+  ('lau-mam-da-ly',           'lau-mam')
 ) as v(place_slug, dish_slug)
 join public.places p on p.slug = v.place_slug
 join public.dishes d on d.slug = v.dish_slug
 on conflict (place_id, dish_id) do nothing;
 
--- Kiểm tra nhanh: phải ra 10 dòng (3 chính + 7 phụ)
+-- Kiểm tra nhanh: phải ra 9 dòng (3 chính + 6 phụ)
 select type, parent_slug, name, lat, lng from public.places_view order by parent_slug nulls first, sort_order;

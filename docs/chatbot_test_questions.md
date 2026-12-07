@@ -11,10 +11,10 @@ Cách chấm: **Đúng** = khớp dữ liệu trong Supabase; với câu ngoài 
 | 5 | Nhà cổ Bình Thủy mở cửa mấy giờ? | 8:00–12:00, 14:00–18:00 | |
 | 6 | Đình Bình Thủy xây năm nào? | Lần đầu 1844, trùng tu 1909–1910 | |
 | 7 | Lễ hội ở Đình Bình Thủy diễn ra khi nào? | Kỳ yên Thượng điền 12–14/4 âm lịch | |
-| 8 | Gần Bến Ninh Kiều có quán gì ngon? | Chợ đêm Tây Đô, Nem nướng Thanh Vân | |
+| 8 | Gần Bến Ninh Kiều có quán gì ngon? | Chợ đêm Tây Đô, Bún mắm Chợ Sắt | |
 | 9 | Ăn gì sau khi đi chợ nổi? | Hủ tiếu Sáu Hoài, Lẩu mắm Dạ Lý | |
 | 10 | Lẩu mắm Dạ Lý giá khoảng bao nhiêu? | 500.000–600.000 đ/nồi | |
-| 11 | Quán bò tùng xẻo ở đâu? | Nữ Nhi Hồng, 202 Võ Văn Kiệt, Bình Thủy | |
+| 11 | Bún mắm Chợ Sắt bán lúc mấy giờ? | Từ 12:00, thường hết khoảng 14:00; 38.000 đ/tô | |
 | 12 | Cầu đi bộ Ninh Kiều khánh thành năm nào? | 2016 | |
 | 13 | Chợ đêm Tây Đô mở lúc mấy giờ? | Từ khoảng 16:00 đến khuya | |
 | 14 | "Cây bẹo" là gì? | Cây treo hàng báo ghe bán gì | |
