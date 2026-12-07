@@ -110,7 +110,8 @@ extension AppThemeX on BuildContext {
 }
 
 /// Kiểu chữ biển hiệu viết tay — chỉ dùng cho tên địa điểm ở tiêu đề lớn.
-TextStyle signageStyle(BuildContext context, {double size = 34, Color? color}) =>
+TextStyle signageStyle(BuildContext context,
+        {double size = 34, Color? color}) =>
     TextStyle(
       fontFamily: 'Pangolin',
       fontSize: size,
@@ -194,18 +195,39 @@ class AppTheme {
 
   /// Thang chữ (tỉ lệ ~1.2): ít cỡ, mỗi cỡ một vai trò rõ.
   static TextTheme _text(Color ink, Color soft) => TextTheme(
-        displaySmall: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, height: 1.15, color: ink),
-        headlineMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.2, color: ink),
-        headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, height: 1.25, color: ink),
-        titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.3, color: ink),
-        titleMedium: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.35, color: ink),
-        titleSmall: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.35, color: ink),
+        displaySmall: TextStyle(
+            fontSize: 34,
+            fontWeight: FontWeight.w700,
+            height: 1.15,
+            color: ink),
+        headlineMedium: TextStyle(
+            fontSize: 28, fontWeight: FontWeight.w700, height: 1.2, color: ink),
+        headlineSmall: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w600,
+            height: 1.25,
+            color: ink),
+        titleLarge: TextStyle(
+            fontSize: 20, fontWeight: FontWeight.w600, height: 1.3, color: ink),
+        titleMedium: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            height: 1.35,
+            color: ink),
+        titleSmall: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            height: 1.35,
+            color: ink),
         bodyLarge: TextStyle(fontSize: 16, height: 1.55, color: ink),
         bodyMedium: TextStyle(fontSize: 15, height: 1.5, color: ink),
         bodySmall: TextStyle(fontSize: 13, height: 1.45, color: soft),
-        labelLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ink),
-        labelMedium: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: ink),
-        labelSmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: soft),
+        labelLarge:
+            TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ink),
+        labelMedium:
+            TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: ink),
+        labelSmall:
+            TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: soft),
       );
 
   static ThemeData _build(ColorScheme cs, AppPalette palette) {
@@ -236,8 +258,12 @@ class AppTheme {
         height: 68,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => text.labelSmall!.copyWith(
-            color: s.contains(WidgetState.selected) ? cs.onSurface : cs.onSurfaceVariant,
-            fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
+            color: s.contains(WidgetState.selected)
+                ? cs.onSurface
+                : cs.onSurfaceVariant,
+            fontWeight: s.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w500,
           ),
         ),
       ),
@@ -310,7 +336,8 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
