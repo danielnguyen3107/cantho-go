@@ -236,9 +236,19 @@ async function callGemini(apiKey: string, system: string, messages: Msg[]): Prom
   const started = Date.now();
   let attempts = 0;
   let lastStatus = 502;
-  for (const model of MODELS) {
+  // Ghi lại kết quả từng lần thử (vd "flash-lite:429, flash:404") để chẩn đoán.
+  const trail: string[] = [];
+  // Mỗi model được thử tối đa 2 lần: lỗi 503/500 thường chỉ là quá tải tạm thời
+  // phía Google ("high demand, spikes are usually temporary") → chờ ngắn rồi
+  // thử lại cùng model (backoff có ngẫu nhiên để các request không dồn cùng lúc).
+  const plan = MODELS.flatMap((m) => [{ model: m, retry: false }, { model: m, retry: true }]);
+  let skipRetryOf: string | null = null;
+  for (const { model, retry } of plan) {
+    if (retry && skipRetryOf !== model) continue; // chỉ thử lại khi lần đầu bị 5xx
     const remaining = TOTAL_BUDGET_MS - (Date.now() - started);
     if (remaining < 3_000) break;
+    if (retry) await new Promise((r) => setTimeout(r, 600 + Math.random() * 900));
+    skipRetryOf = null;
     attempts++;
     try {
       const res = await fetch(
@@ -259,8 +269,11 @@ async function callGemini(apiKey: string, system: string, messages: Msg[]): Prom
       );
       if (!res.ok) {
         lastStatus = res.status;
+        trail.push(`${model}:${res.status}`);
         console.error(`Gemini ${model} HTTP ${res.status}`, (await res.text()).slice(0, 300));
-        // 429 (hết hạn mức) / 5xx (lỗi phía Google) / 404 (model không có) → thử model sau.
+        // 5xx (Google quá tải tạm thời) → thử lại cùng model một lần.
+        if (res.status >= 500 && !retry) { skipRetryOf = model; continue; }
+        // 429 (hết hạn mức) / 5xx lần 2 / 404 (model không có) → chuyển model sau.
         if (res.status === 429 || res.status >= 500 || res.status === 404) continue;
         break; // lỗi khác (400, 403: key sai...) thì model khác cũng vậy
       }
@@ -269,7 +282,7 @@ async function callGemini(apiKey: string, system: string, messages: Msg[]): Prom
         .map((p: { text?: string }) => p.text ?? "")
         .join("")
         .trim();
-      if (!reply) { lastStatus = 502; continue; }
+      if (!reply) { lastStatus = 502; trail.push(`${model}:empty`); continue; }
       return {
         reply, model, attempts, llmMs: Date.now() - started,
         promptTokens: data?.usageMetadata?.promptTokenCount,
@@ -277,10 +290,71 @@ async function callGemini(apiKey: string, system: string, messages: Msg[]): Prom
       };
     } catch (e) {
       lastStatus = e instanceof DOMException && e.name === "TimeoutError" ? 504 : 502;
+      trail.push(`${model}:${lastStatus === 504 ? "timeout" : "network"}`);
       console.error(`Gemini ${model}`, String(e));
     }
   }
-  throw new LlmError(lastStatus, "all models failed", attempts);
+  // Có model nào báo 429 → coi cả lượt là "quá tải" (người dùng nên thử lại sau),
+  // thay vì 502 chung chung.
+  const status = trail.some((t) => t.endsWith(":429")) ? 429 : lastStatus;
+  throw new LlmError(status, `all models failed [${trail.join(", ")}]`, attempts);
+}
+
+// ------------------------------------------ chế độ xuống cấp (dùng RAG)
+// Khi MỌI model trả lời đều lỗi: không trả "trợ lý bận" suông mà tìm các đoạn
+// thông tin liên quan nhất bằng tìm kiếm lai (06_rag.sql) rồi trả thẳng cho
+// người dùng. Không cần LLM sinh chữ → vẫn chạy khi Gemini quá tải.
+// Embedding câu hỏi cũng là lời gọi Google (khác model, thường ít tải hơn);
+// nếu cả nó lỗi → tìm theo TỪ KHÓA thuần (p_embedding = null), không cần mạng ngoài.
+const EMBED_MODEL = Deno.env.get("EMBED_MODEL") ?? "gemini-embedding-001";
+
+async function embedQuery(apiKey: string, text: string): Promise<number[] | null> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${EMBED_MODEL}:embedContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        signal: AbortSignal.timeout(5_000),
+        body: JSON.stringify({
+          content: { parts: [{ text }] },
+          taskType: "RETRIEVAL_QUERY",
+          outputDimensionality: 768,
+        }),
+      },
+    );
+    if (!res.ok) return null;
+    return (await res.json())?.embedding?.values ?? null;
+  } catch {
+    return null;
+  }
+}
+
+type DegradedResult = { reply: string; mode: "hybrid" | "keyword" } | null;
+
+async function degradedAnswer(apiKey: string, question: string): Promise<DegradedResult> {
+  if (!ops) return null;
+  const vector = await embedQuery(apiKey, question);
+  const { data, error } = await ops.rpc("search_knowledge_hybrid", {
+    p_query: question,
+    p_embedding: vector ? JSON.stringify(vector) : null,
+    p_match_count: 6,
+  });
+  if (error) { console.error("degraded search", error.message); return null; }
+  const rows = (data ?? []) as { place_slug: string; content: string }[];
+  if (rows.length === 0) return null;
+
+  // Mỗi địa điểm lấy 1 đoạn tốt nhất, tối đa 3 địa điểm.
+  const seen = new Set<string>();
+  const picked = rows.filter((r) => !seen.has(r.place_slug) && seen.add(r.place_slug)).slice(0, 3);
+  const body = picked.map((r) => "- " + r.content.replace(/\n/g, "\n  ")).join("\n");
+  return {
+    mode: vector ? "hybrid" : "keyword",
+    reply:
+      "Trợ lý AI đang quá tải nên chưa trả lời chi tiết được. " +
+      "Đây là thông tin liên quan nhất trong dữ liệu của app:\n\n" + body +
+      "\n\nBạn thử hỏi lại sau ít phút để nhận câu trả lời đầy đủ nhé.",
+  };
 }
 
 // Gộp yêu cầu trùng: nhiều người hỏi đúng một câu cùng lúc → chỉ 1 lần gọi Gemini,
@@ -377,6 +451,20 @@ Deno.serve(async (req) => {
     });
     return json({ reply: r.reply });
   } catch (e) {
+    // LLM lỗi → thử chế độ xuống cấp trước khi báo lỗi cho người dùng.
+    if (e instanceof LlmError) {
+      const question = messages[messages.length - 1].content;
+      const fallback = await degradedAnswer(apiKey, question).catch(() => null);
+      if (fallback) {
+        log({
+          client_hash: clientHash, status: 200, outcome: "degraded",
+          attempts: e.attempts, latency_ms: Date.now() - t0,
+          error: `${fallback.mode}: ${String(e).slice(0, 280)}`,
+        });
+        // KHÔNG lưu vào cache: đây là câu trả lời tạm, lần sau nên thử LLM lại.
+        return json({ reply: fallback.reply, degraded: true });
+      }
+    }
     const status = e instanceof LlmError ? (e.status === 429 ? 429 : e.status === 504 ? 504 : 502) : 500;
     log({
       client_hash: clientHash, status, outcome: status === 504 ? "timeout" : "error",
