@@ -40,7 +40,10 @@ class ChatController extends Notifier<ChatState> {
       final reply =
           await ref.read(chatRepositoryProvider).ask(recentHistory(messages));
       state = ChatState(
-        messages: [...messages, ChatMessage(ChatRole.assistant, reply)],
+        messages: [
+          ...messages,
+          ChatMessage(ChatRole.assistant, reply.text, places: reply.places),
+        ],
       );
     } on ChatException catch (e) {
       state = ChatState(messages: messages, error: e.message);

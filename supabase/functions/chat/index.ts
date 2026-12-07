@@ -187,11 +187,11 @@ async function checkRateLimit(clientHash: string): Promise<string | null> {
 const normalize = (q: string) =>
   q.toLowerCase().normalize("NFC").replace(/\s+/g, " ").replace(/[?!.。\s]+$/u, "").trim();
 
-async function cacheGet(key: string): Promise<{ reply: string; model: string } | null> {
+async function cacheGet(key: string): Promise<{ reply: string; model: string; places: string[] } | null> {
   if (!ops) return null;
   const { data, error } = await ops
     .from("ai_response_cache")
-    .select("reply, model, hits")
+    .select("reply, model, hits, places")
     .eq("key", key)
     .gt("expires_at", new Date().toISOString())
     .maybeSingle();
@@ -199,14 +199,14 @@ async function cacheGet(key: string): Promise<{ reply: string; model: string } |
   // Đếm lượt dùng lại, không chờ (không làm chậm câu trả lời).
   ops.from("ai_response_cache").update({ hits: data.hits + 1 }).eq("key", key)
     .then(() => {}, () => {});
-  return { reply: data.reply, model: data.model };
+  return { reply: data.reply, model: data.model, places: data.places ?? [] };
 }
 
-function cachePut(key: string, question: string, reply: string, model: string) {
+function cachePut(key: string, question: string, reply: string, model: string, places: string[] = []) {
   if (!ops) return;
   const expires = new Date(Date.now() + CACHE_TTL_HOURS * 3_600_000).toISOString();
   ops.from("ai_response_cache")
-    .upsert({ key, question, reply, model, hits: 0, expires_at: expires })
+    .upsert({ key, question, reply, model, places, hits: 0, expires_at: expires })
     .then(({ error }) => error && console.error("cache_put", error.message));
 }
 
@@ -639,7 +639,7 @@ Deno.serve(async (req) => {
           client_hash: clientHash, status: 200, outcome: "cache", cache_hit: true,
           model: hit.model, latency_ms: Date.now() - t0,
         });
-        return json({ reply: hit.reply, cached: true });
+        return json({ reply: hit.reply, cached: true, places: hit.places });
       }
     }
 
@@ -667,7 +667,7 @@ Deno.serve(async (req) => {
     }
     const r = await pending as LlmResult & Partial<AgentResult>;
     if (!r.reply) throw new LlmError(502, "empty reply", r.attempts);
-    if (cacheKey) cachePut(cacheKey, question, r.reply, r.model);
+    if (cacheKey) cachePut(cacheKey, question, r.reply, r.model, r.places ?? []);
 
     log({
       client_hash: clientHash, status: 200, outcome: "ok", model: r.model,

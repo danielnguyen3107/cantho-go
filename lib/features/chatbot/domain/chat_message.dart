@@ -2,10 +2,14 @@
 enum ChatRole { user, assistant }
 
 class ChatMessage {
-  const ChatMessage(this.role, this.text);
+  const ChatMessage(this.role, this.text, {this.places = const []});
 
   final ChatRole role;
   final String text;
+
+  /// Slug các địa điểm mà công cụ của trợ lý đã tra được (chế độ agentic).
+  /// App dùng để hiện thẻ địa điểm bấm được dưới câu trả lời.
+  final List<String> places;
 
   bool get isUser => role == ChatRole.user;
 
@@ -25,3 +29,10 @@ List<ChatMessage> recentHistory(List<ChatMessage> all) =>
     all.length <= maxHistoryMessages
         ? List.of(all)
         : all.sublist(all.length - maxHistoryMessages);
+
+/// Câu trả lời của trợ lý: chữ + danh sách địa điểm liên quan.
+class ChatReply {
+  const ChatReply(this.text, {this.places = const []});
+  final String text;
+  final List<String> places;
+}

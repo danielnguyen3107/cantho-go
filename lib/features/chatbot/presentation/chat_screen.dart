@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/chat_message.dart';
 import 'chat_providers.dart';
+import 'place_cards.dart';
 
 /// Câu hỏi gợi ý khi chưa có tin nhắn nào.
 const _suggestions = [
@@ -81,7 +82,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     padding: const EdgeInsets.all(12),
                     itemCount: state.messages.length + (state.sending ? 1 : 0),
                     itemBuilder: (_, i) => i < state.messages.length
-                        ? _Bubble(message: state.messages[i])
+                        ? _MessageItem(message: state.messages[i])
                         : const _Typing(),
                   ),
           ),
@@ -158,6 +159,26 @@ class _Welcome extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: ActionChip(label: Text(s), onPressed: () => onPick(s)),
           ),
+      ],
+    );
+  }
+}
+
+/// Một tin nhắn: bong bóng chữ + (với trợ lý) hàng thẻ địa điểm bên dưới.
+class _MessageItem extends StatelessWidget {
+  const _MessageItem({required this.message});
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    if (message.isUser || message.places.isEmpty) {
+      return _Bubble(message: message);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Bubble(message: message),
+        ChatPlaceCards(slugs: message.places, reply: message.text),
       ],
     );
   }

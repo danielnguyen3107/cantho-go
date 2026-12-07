@@ -8,6 +8,11 @@ alter table public.ai_request_log add column if not exists mode text;
 alter table public.ai_request_log add column if not exists rounds integer;
 alter table public.ai_request_log add column if not exists tool_calls jsonb;
 
+-- Cache lưu cả danh sách địa điểm → câu trả lời lấy từ cache vẫn hiện thẻ.
+alter table public.ai_response_cache add column if not exists places text[] not null default '{}';
+-- Câu trả lời cache từ trước khi có cột này không có địa điểm → xóa để tạo lại.
+delete from public.ai_response_cache where places = '{}';
+
 -- So sánh hai chế độ (dùng cho thí nghiệm trong báo cáo)
 create or replace view public.ai_mode_stats as
 select
