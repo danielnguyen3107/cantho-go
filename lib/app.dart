@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'core/router.dart';
@@ -18,6 +19,7 @@ class CanThoGoApp extends StatelessWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       routerConfig: appRouter,
+      scrollBehavior: const _AppScrollBehavior(),
       builder: (context, child) {
         final mq = MediaQuery.of(context);
         if (mq.size.width <= _maxAppWidth + 40) return child!;
@@ -36,4 +38,19 @@ class CanThoGoApp extends StatelessWidget {
       },
     );
   }
+}
+
+/// Mặc định Flutter chỉ cho VUỐT bằng ngón tay; trên web/máy tính, kéo bằng
+/// chuột không cuộn được các danh sách ngang (băng chuyền, ảnh...).
+/// Cho phép thêm chuột và touchpad để dùng được cả khi demo trên Chrome.
+class _AppScrollBehavior extends MaterialScrollBehavior {
+  const _AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      };
 }
