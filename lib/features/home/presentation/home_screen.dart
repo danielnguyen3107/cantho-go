@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme.dart';
 import '../../places/domain/place.dart';
+import '../../places/presentation/place_image.dart';
 import '../../places/presentation/providers.dart';
 import '../domain/suggestion.dart';
 
@@ -245,83 +249,172 @@ class _ActionTile extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Địa điểm nổi bật (thẻ trượt ngang)
 // ---------------------------------------------------------------------------
-class _FeaturedPlaces extends StatelessWidget {
+/// Băng chuyền địa điểm nổi bật: tự lướt sang phải mỗi vài giây, hết thì vòng
+/// về đầu; người dùng vẫn vuốt tay được. Số địa điểm bao nhiêu cũng dùng được.
+class _FeaturedPlaces extends StatefulWidget {
   const _FeaturedPlaces({required this.places});
   final List<Place> places;
 
-  IconData _iconFor(Place p) => switch (p.id) {
-        'cho-noi-cai-rang' => Icons.sailing_outlined,
-        'dinh-binh-thuy' => Icons.temple_buddhist_outlined,
-        _ => Icons.location_city_outlined,
-      };
+  @override
+  State<_FeaturedPlaces> createState() => _FeaturedPlacesState();
+}
+
+class _FeaturedPlacesState extends State<_FeaturedPlaces> {
+  static const _interval = Duration(seconds: 4);
+
+  // 0.86: thẻ kế tiếp ló ra một chút ở mép phải → người dùng biết vuốt được,
+  // nhưng thẻ đang xem luôn hiện trọn (không bị "cắt khung").
+  final _controller = PageController(viewportFraction: 0.86);
+  Timer? _timer;
+  int _page = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _restartTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FeaturedPlaces old) {
+    super.didUpdateWidget(old);
+    if (old.places.length != widget.places.length) _restartTimer();
+  }
+
+  /// Tự lướt chỉ khi có từ 2 thẻ trở lên và người dùng KHÔNG bật
+  /// "giảm chuyển động" trong cài đặt máy.
+  void _restartTimer() {
+    _timer?.cancel();
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    if (widget.places.length < 2 || reduceMotion) return;
+    _timer = Timer.periodic(_interval, (_) => _next());
+  }
+
+  void _next() {
+    if (!_controller.hasClients) return;
+    final last = widget.places.length - 1;
+    if (_page >= last) {
+      _controller.animateToPage(0,
+          duration: const Duration(milliseconds: 700), curve: Curves.easeInOut);
+    } else {
+      _controller.nextPage(
+          duration: const Duration(milliseconds: 450), curve: Curves.easeOut);
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final places = widget.places;
+    if (places.isEmpty) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 184,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        scrollDirection: Axis.horizontal,
-        itemCount: places.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (context, i) {
-          final p = places[i];
-          return SizedBox(
-            width: 220,
-            child: Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => context.go('/places/${p.id}'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Chỗ dành cho ảnh (task "Ảnh địa điểm" sẽ thay bằng ảnh thật).
-                    // Expanded: ảnh chiếm phần còn lại sau khi chữ đủ chỗ,
-                    // nên không bị tràn khi người dùng bật cỡ chữ lớn.
-                    Expanded(
-                      child: Container(
-                        width: double.infinity,
-                        color: cs.primaryContainer,
-                        child: Icon(_iconFor(p),
-                            size: 36, color: cs.onPrimaryContainer),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            p.category ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(color: cs.primary),
-                          ),
-                          Text(
-                            p.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          if (p.bestTime != null)
-                            Text('Nên đi: ${p.bestTime}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall),
-                        ],
-                      ),
-                    ),
-                  ],
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 230,
+          // Người dùng chạm/vuốt → dừng tự lướt; thả tay → đếm lại từ đầu,
+          // để băng chuyền không giật đi ngay khi họ đang xem.
+          child: Listener(
+            onPointerDown: (_) => _timer?.cancel(),
+            onPointerUp: (_) => _restartTimer(),
+            onPointerCancel: (_) => _restartTimer(),
+            child: PageView.builder(
+              controller: _controller,
+              padEnds: false,
+              itemCount: places.length,
+              onPageChanged: (i) => setState(() => _page = i),
+              itemBuilder: (_, i) => Padding(
+                padding: EdgeInsets.only(
+                  left: i == 0 ? 16 : 6,
+                  right: i == places.length - 1 ? 16 : 6,
                 ),
+                child: _FeaturedCard(place: places[i], large: true),
               ),
             ),
-          );
-        },
+          ),
+        ),
+        if (places.length > 1) ...[
+          const SizedBox(height: 10),
+          // Chấm vị trí: cho biết còn bao nhiêu thẻ và đang ở thẻ nào.
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < places.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == _page ? 18 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i == _page ? cs.primary : cs.outlineVariant,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _FeaturedCard extends StatelessWidget {
+  const _FeaturedCard({required this.place, this.large = false});
+  final Place place;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.go('/places/${place.id}'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Ảnh bìa; chưa có ảnh/tải lỗi → ô màu theo loại điểm.
+            // Expanded: ảnh chiếm phần còn lại sau khi chữ đủ chỗ,
+            // nên không bị tràn khi người dùng bật cỡ chữ lớn.
+            Expanded(child: PlaceImage(place: place)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (large && place.category != null)
+                    Text(
+                      place.category!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.labelSmall?.copyWith(color: cs.primary),
+                    ),
+                  Text(
+                    place.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: large ? t.titleMedium : t.titleSmall,
+                  ),
+                  if (place.bestTime != null)
+                    Text(
+                      'Nên đi: ${place.bestTime}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -337,6 +430,7 @@ class _FoodList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final foods = ref.watch(foodPlacesProvider);
     final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
 
     return foods.when(
       loading: () => const SliverToBoxAdapter(
@@ -356,18 +450,28 @@ class _FoodList extends ConsumerWidget {
           final subtitle =
               [f.signatureDish, f.priceRange].whereType<String>().join(' · ');
           return ListTile(
-            leading: CircleAvatar(
-              backgroundColor: cs.tertiaryContainer,
-              child: Icon(Icons.restaurant, color: cs.onTertiaryContainer),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            // Ảnh món đặc trưng của quán (chưa có ảnh → ô màu kèm biểu tượng).
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.tag),
+              child: SizedBox.square(dimension: 52, child: PlaceImage(place: f)),
             ),
-            title: Text(f.name),
-            subtitle: subtitle.isEmpty ? null : Text(subtitle),
-            trailing: const Icon(Icons.map_outlined),
-            onTap: () {
-              // Mở bản đồ, zoom vào cụm chứa quán này
-              ref.read(selectedClusterProvider.notifier).state = f.parentId;
-              context.go('/map');
-            },
+            title: Text(f.name, style: t.titleSmall),
+            subtitle: subtitle.isEmpty
+                ? null
+                : Text(subtitle,
+                    style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            // Bấm vào quán → trang chi tiết quán.
+            onTap: () => context.go('/places/${f.id}'),
+            // Nút riêng để mở bản đồ, zoom vào cụm chứa quán này.
+            trailing: IconButton(
+              tooltip: 'Xem trên bản đồ',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () {
+                ref.read(selectedClusterProvider.notifier).state = f.parentId;
+                context.go('/map');
+              },
+            ),
           );
         },
       ),
