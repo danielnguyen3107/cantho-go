@@ -54,16 +54,18 @@ const mockPlaces = <Place>[
     openHours: 'Từ khoảng 16:00 đến khuya',
   ),
   Place(
-    id: 'nem-nuong-thanh-van',
+    id: 'bun-mam-cho-sat',
     type: PlaceType.food,
     parentId: 'ben-ninh-kieu',
-    name: 'Nem nướng Thanh Vân',
-    address: '17 Đại lộ Hòa Bình, Ninh Kiều',
-    description:
-        'Quán nem nướng lâu năm ở trung tâm, cách bến Ninh Kiều vài trăm mét.',
-    location: LatLng(10.0334, 105.7836), // TODO: kiểm tra
-    signatureDish: 'Nem nướng',
-    priceRange: 'Bình dân', // TODO: cập nhật giá cụ thể
+    name: 'Bún mắm Chợ Sắt',
+    address: 'Hẻm đường Điện Biên Phủ, gần chợ sắt An Lạc, Ninh Kiều',
+    description: 'Quán bún mắm gia truyền hơn 40 năm, nằm trong hẻm, không có '
+        'biển hiệu. Mỗi ngày chỉ nấu một nồi nước lèo, hết là nghỉ.',
+    location: LatLng(10.0395, 105.7790), // TODO: kiểm tra
+    openHours: 'Từ 12:00, thường hết khoảng 14:00',
+    signatureDish: 'Bún mắm',
+    priceRange: '38.000 đ/tô',
+    tips: 'Đến sớm ngay khi mở bán; quán nhỏ, không có biển hiệu.',
   ),
 
   // ===================== Cụm 2: Chợ nổi Cái Răng =====================
@@ -139,16 +141,5 @@ const mockPlaces = <Place>[
     openHours: '8:00–12:00, 14:00–18:00',
     ticketPrice: '15.000 đ',
     bestTime: 'Buổi sáng',
-  ),
-  Place(
-    id: 'bo-tung-xeo-nu-nhi-hong',
-    type: PlaceType.food,
-    parentId: 'dinh-binh-thuy',
-    name: 'Bò tùng xẻo Nữ Nhi Hồng',
-    address: '202 Võ Văn Kiệt, An Thới, Bình Thủy',
-    description: 'Bò nướng trên bếp than tại bàn, ăn kèm rượu Nữ Nhi Hồng.',
-    location: LatLng(10.0525, 105.7600), // TODO: kiểm tra
-    signatureDish: 'Bò tùng xẻo',
-    priceRange: 'Tầm trung', // TODO: cập nhật giá cụ thể
   ),
 ];
