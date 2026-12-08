@@ -13,6 +13,7 @@ const mockPlaces = <Place>[
   // ===================== Cụm 1: Bến Ninh Kiều =====================
   Place(
     id: 'ben-ninh-kieu',
+    visitMinutes: 90,
     type: PlaceType.main,
     name: 'Bến Ninh Kiều',
     category: 'Biểu tượng thành phố',
@@ -29,6 +30,7 @@ const mockPlaces = <Place>[
   ),
   Place(
     id: 'cau-di-bo-ninh-kieu',
+    visitMinutes: 30,
     type: PlaceType.checkin,
     parentId: 'ben-ninh-kieu',
     name: 'Cầu đi bộ Ninh Kiều',
@@ -41,6 +43,7 @@ const mockPlaces = <Place>[
   ),
   Place(
     id: 'cho-dem-tay-do',
+    visitMinutes: 60,
     type: PlaceType.food,
     parentId: 'ben-ninh-kieu',
     name: 'Chợ đêm Tây Đô (chợ đêm Ninh Kiều)',
@@ -55,6 +58,7 @@ const mockPlaces = <Place>[
   ),
   Place(
     id: 'bun-mam-cho-sat',
+    visitMinutes: 45,
     type: PlaceType.food,
     parentId: 'ben-ninh-kieu',
     name: 'Bún mắm Chợ Sắt',
@@ -71,6 +75,7 @@ const mockPlaces = <Place>[
   // ===================== Cụm 2: Chợ nổi Cái Răng =====================
   Place(
     id: 'cho-noi-cai-rang',
+    visitMinutes: 150,
     type: PlaceType.main,
     name: 'Chợ nổi Cái Răng',
     category: 'Sông nước',
@@ -87,6 +92,7 @@ const mockPlaces = <Place>[
   ),
   Place(
     id: 'hu-tieu-sau-hoai',
+    visitMinutes: 45,
     type: PlaceType.food,
     parentId: 'cho-noi-cai-rang',
     name: 'Hủ tiếu Sáu Hoài (lò hủ tiếu)',
@@ -100,6 +106,7 @@ const mockPlaces = <Place>[
   ),
   Place(
     id: 'lau-mam-da-ly',
+    visitMinutes: 75,
     type: PlaceType.food,
     parentId: 'cho-noi-cai-rang',
     name: 'Lẩu mắm Dạ Lý',
@@ -113,6 +120,7 @@ const mockPlaces = <Place>[
   // ===================== Cụm 3: Đình Bình Thủy =====================
   Place(
     id: 'dinh-binh-thuy',
+    visitMinutes: 45,
     type: PlaceType.main,
     name: 'Đình Bình Thủy',
     category: 'Lịch sử, văn hóa',
@@ -130,6 +138,7 @@ const mockPlaces = <Place>[
   ),
   Place(
     id: 'nha-co-binh-thuy',
+    visitMinutes: 45,
     type: PlaceType.checkin,
     parentId: 'dinh-binh-thuy',
     name: 'Nhà cổ Bình Thủy',
