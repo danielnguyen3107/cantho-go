@@ -129,7 +129,6 @@ class _ResultBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final req = itinerary.request;
     final placeStops = itinerary.placeStops;
@@ -149,12 +148,22 @@ class _ResultBody extends StatelessWidget {
           SizedBox(height: 220, child: _RouteMap(stops: placeStops)),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-          child: Text(
-            '${req.length == TripLength.halfDay ? 'Nửa ngày' : '1 ngày'}, '
-            '${formatMinutes(req.startMinute)}–${formatMinutes(req.endMinute)}, '
-            '${req.transport.label.toLowerCase()}, '
-            'khoảng ${totalKm.toStringAsFixed(1)} km di chuyển',
-            style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _InfoPill(
+                  icon: Icons.schedule,
+                  text: '${formatMinutes(req.startMinute)}–'
+                      '${formatMinutes(req.endMinute)}'),
+              _InfoPill(
+                  icon: Icons.place_outlined,
+                  text: '${placeStops.length} điểm'),
+              _InfoPill(
+                  icon: Icons.route,
+                  text: '${totalKm.toStringAsFixed(1)} km, '
+                      '${req.transport.label.toLowerCase()}'),
+            ],
           ),
         ),
         for (final w in itinerary.warnings)
@@ -196,6 +205,31 @@ class _ResultBody extends StatelessWidget {
   }
 }
 
+class _InfoPill extends StatelessWidget {
+  const _InfoPill({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(AppRadius.tag),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 16, color: cs.primary),
+        const SizedBox(width: 6),
+        Text(text, style: Theme.of(context).textTheme.labelLarge),
+      ]),
+    );
+  }
+}
+
+/// Một chặng trên dòng thời gian: cột giờ, đường ray nối các chặng (màu nước
+/// phù sa) với huy hiệu số, và thẻ nội dung bên phải.
 class _StopTile extends StatelessWidget {
   const _StopTile({required this.stop, this.number, this.onExclude});
 
@@ -210,84 +244,106 @@ class _StopTile extends StatelessWidget {
     final place = stop.place;
     final free = stop.kind == StopKind.free;
     final muted = text.bodySmall?.copyWith(color: cs.onSurfaceVariant);
+    final rail = context.palette.water.withValues(alpha: 0.5);
+
+    final content = free
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text('${stop.reason}, đến ${formatMinutes(stop.end)}',
+                style: muted?.copyWith(fontStyle: FontStyle.italic)),
+          )
+        : Container(
+            decoration: BoxDecoration(
+              color: stop.kind == StopKind.meal
+                  ? context.palette.highlight.withValues(alpha: 0.14)
+                  : cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              onTap: () => context.push('/places/${place.id}'),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (stop.kind == StopKind.meal)
+                            Text('Ăn uống',
+                                style: text.labelSmall
+                                    ?.copyWith(color: cs.onSurfaceVariant)),
+                          Text(place!.name, style: text.titleSmall),
+                          const SizedBox(height: 2),
+                          Text(
+                              '${formatMinutes(stop.start)}–'
+                              '${formatMinutes(stop.end)}. ${stop.reason}',
+                              style: muted),
+                        ],
+                      ),
+                    ),
+                    if (onExclude != null)
+                      IconButton(
+                        tooltip: 'Bỏ điểm này',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: onExclude,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (stop.travelMinutes > 0)
-            Padding(
-              padding: const EdgeInsets.only(left: 64, bottom: 4),
-              child: Row(children: [
-                Icon(Icons.more_vert, size: 16, color: context.palette.water),
-                const SizedBox(width: 4),
-                Text(
-                  '${stop.travelMinutes} phút, '
-                  '${stop.distanceKm.toStringAsFixed(1)} km',
-                  style: muted,
-                ),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 48,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(formatMinutes(stop.start),
+                    style: text.labelLarge?.copyWith(
+                        color: free ? cs.onSurfaceVariant : cs.onSurface,
+                        fontWeight: FontWeight.w600)),
+              ),
+            ),
+            SizedBox(
+              width: 36,
+              child: Column(children: [
+                Container(width: 2, height: 12, color: rail),
+                _Badge(stop: stop, number: number),
+                Expanded(child: Container(width: 2, color: rail)),
               ]),
             ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 56,
-                child: Text(
-                  formatMinutes(stop.start),
-                  style: text.titleSmall?.copyWith(
-                    color: free ? cs.onSurfaceVariant : cs.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              _Badge(stop: stop, number: number),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 2, bottom: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (place == null)
-                        Text(
-                          'Thời gian tự do, đến ${formatMinutes(stop.end)}',
-                          style: text.bodyMedium
-                              ?.copyWith(color: cs.onSurfaceVariant),
-                        )
-                      else
-                        InkWell(
-                          onTap: () => context.push('/places/${place.id}'),
-                          child: Text(
-                            stop.kind == StopKind.meal
-                                ? 'Ăn: ${place.name}'
-                                : place.name,
-                            style: text.titleSmall,
-                          ),
-                        ),
-                      const SizedBox(height: 2),
-                      Text(
-                        place == null
-                            ? stop.reason
-                            : '${formatMinutes(stop.start)}–'
-                                '${formatMinutes(stop.end)}. ${stop.reason}',
-                        style: muted,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (stop.travelMinutes > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                            'Di chuyển ${stop.travelMinutes} phút, '
+                            '${stop.distanceKm.toStringAsFixed(1)} km',
+                            style: muted),
                       ),
-                    ],
-                  ),
+                    content,
+                  ],
                 ),
               ),
-              if (onExclude != null)
-                IconButton(
-                  tooltip: 'Bỏ điểm này',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: onExclude,
-                ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

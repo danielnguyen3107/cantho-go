@@ -57,6 +57,19 @@ class _ItineraryFormScreenState extends ConsumerState<ItineraryFormScreen> {
     context.push('/itinerary/plan');
   }
 
+  static IconData _interestIcon(Interest i) => switch (i) {
+        Interest.river => Icons.sailing,
+        Interest.history => Icons.account_balance_outlined,
+        Interest.food => Icons.ramen_dining_outlined,
+        Interest.checkin => Icons.photo_camera_outlined,
+      };
+
+  static IconData _transportIcon(Transport t) => switch (t) {
+        Transport.motorbike => Icons.two_wheeler,
+        Transport.car => Icons.directions_car_outlined,
+        Transport.walk => Icons.directions_walk,
+      };
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -66,72 +79,159 @@ class _ItineraryFormScreenState extends ConsumerState<ItineraryFormScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lịch trình')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          Text('Bạn có bao lâu ở Cần Thơ?', style: text.titleMedium),
-          const SizedBox(height: 8),
-          SegmentedButton<TripLength>(
-            segments: const [
-              ButtonSegment(value: TripLength.halfDay, label: Text('Nửa ngày')),
-              ButtonSegment(value: TripLength.fullDay, label: Text('1 ngày')),
-            ],
-            selected: {_length},
-            onSelectionChanged: (s) => setState(() => _length = s.first),
-          ),
-          const SizedBox(height: 24),
-          Text('Bạn thích gì?', style: text.titleMedium),
-          const SizedBox(height: 4),
-          Text('Không chọn = đi đủ các điểm chính.',
-              style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final i in Interest.values)
-                FilterChip(
-                  label: Text(i.label),
-                  selected: _interests.contains(i),
-                  onSelected: (_) => _toggleInterest(i),
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [cs.primary, cs.tertiary],
+              ),
+              borderRadius: BorderRadius.circular(AppRadius.image),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Một ngày ở Cần Thơ',
+                    style:
+                        signageStyle(context, size: 28, color: cs.onPrimary)),
+                const SizedBox(height: 6),
+                Text(
+                  'Chọn vài điều bạn thích, app xếp giờ từng điểm theo giờ mở '
+                  'cửa, lúc đẹp nhất và bữa ăn gần đó.',
+                  style: text.bodyMedium?.copyWith(
+                      color: cs.onPrimary.withValues(alpha: 0.9), height: 1.4),
                 ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 24),
-          Text('Đi bằng gì?', style: text.titleMedium),
-          const SizedBox(height: 8),
-          SegmentedButton<Transport>(
-            segments: [
-              for (final t in Transport.values)
-                ButtonSegment(value: t, label: Text(t.label)),
-            ],
-            selected: {_transport},
-            onSelectionChanged: (s) => setState(() => _transport = s.first),
+          const SizedBox(height: 16),
+          _Section(
+            title: 'Bạn có bao lâu?',
+            child: SegmentedButton<TripLength>(
+              segments: const [
+                ButtonSegment(
+                    value: TripLength.halfDay,
+                    icon: Icon(Icons.wb_sunny_outlined),
+                    label: Text('Nửa ngày')),
+                ButtonSegment(
+                    value: TripLength.fullDay,
+                    icon: Icon(Icons.brightness_6_outlined),
+                    label: Text('1 ngày')),
+              ],
+              selected: {_length},
+              onSelectionChanged: (s) => setState(() => _length = s.first),
+            ),
           ),
-          const SizedBox(height: 24),
-          Text('Bắt đầu lúc', style: text.titleMedium),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _pickStart,
-            icon: const Icon(Icons.schedule),
-            label: Text(formatMinutes(_start)),
+          _Section(
+            title: 'Bạn thích gì?',
+            hint: 'Không chọn thì đi đủ các điểm chính.',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final i in Interest.values)
+                  FilterChip(
+                    avatar: Icon(_interestIcon(i), size: 18),
+                    label: Text(i.label),
+                    selected: _interests.contains(i),
+                    showCheckmark: false,
+                    onSelected: (_) => _toggleInterest(i),
+                  ),
+              ],
+            ),
           ),
-          if (early && !_startEdited)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Gợi ý dậy sớm để kịp chợ nổi Cái Răng họp lúc rạng sáng.',
-                style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          _Section(
+            title: 'Đi bằng gì?',
+            child: SegmentedButton<Transport>(
+              segments: [
+                for (final t in Transport.values)
+                  ButtonSegment(
+                      value: t,
+                      icon: Icon(_transportIcon(t)),
+                      label: Text(t.label)),
+              ],
+              selected: {_transport},
+              onSelectionChanged: (s) => setState(() => _transport = s.first),
+            ),
+          ),
+          _Section(
+            title: 'Bắt đầu lúc',
+            hint: early && !_startEdited
+                ? 'Gợi ý dậy sớm để kịp chợ nổi họp lúc rạng sáng.'
+                : null,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              onTap: _pickStart,
+              child: Ink(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                ),
+                child: Row(children: [
+                  Text(formatMinutes(_start),
+                      style: text.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w600)),
+                  const Spacer(),
+                  Text('Đổi giờ', style: text.labelLarge),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.schedule, size: 18),
+                ]),
               ),
             ),
-          const SizedBox(height: 28),
-          FilledButton.icon(
-            style: ctaButtonStyle(context),
-            onPressed: _create,
-            icon: const Icon(Icons.route),
-            label: const Text('Tạo lịch trình'),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 52,
+            child: FilledButton.icon(
+              style: ctaButtonStyle(context),
+              onPressed: _create,
+              icon: const Icon(Icons.route),
+              label: const Text('Xếp lịch cho tôi'),
+            ),
+          ),
+          const SizedBox(height: 28),
           const _SavedList(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Một nhóm lựa chọn trong khối nền nhạt, có tiêu đề và dòng gợi ý.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child, this.hint});
+  final String title;
+  final String? hint;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: t.titleSmall),
+          if (hint != null) ...[
+            const SizedBox(height: 2),
+            Text(hint!,
+                style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          ],
+          const SizedBox(height: 10),
+          child,
         ],
       ),
     );
@@ -153,26 +253,30 @@ class _SavedList extends ConsumerWidget {
       children: [
         Text('Lịch đã lưu', style: text.titleMedium),
         const SizedBox(height: 4),
+        const SizedBox(height: 4),
         for (final s in items)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.bookmark_outline),
-            title: Text(s.title),
-            subtitle: Text(
-              'Bắt đầu ${formatMinutes(s.request.startMinute)}, '
-              '${s.request.transport.label.toLowerCase()}',
+          Card(
+            margin: const EdgeInsets.only(top: 8),
+            child: ListTile(
+              leading: Icon(Icons.bookmark,
+                  color: Theme.of(context).colorScheme.primary),
+              title: Text(s.title),
+              subtitle: Text(
+                'Bắt đầu ${formatMinutes(s.request.startMinute)}, '
+                '${s.request.transport.label.toLowerCase()}',
+              ),
+              trailing: IconButton(
+                tooltip: 'Xóa',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () =>
+                    ref.read(savedItinerariesProvider.notifier).delete(s.id),
+              ),
+              onTap: () {
+                ref.read(currentSavedIdProvider.notifier).state = s.id;
+                ref.read(currentRequestProvider.notifier).state = s.request;
+                context.push('/itinerary/plan');
+              },
             ),
-            trailing: IconButton(
-              tooltip: 'Xóa',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () =>
-                  ref.read(savedItinerariesProvider.notifier).delete(s.id),
-            ),
-            onTap: () {
-              ref.read(currentSavedIdProvider.notifier).state = s.id;
-              ref.read(currentRequestProvider.notifier).state = s.request;
-              context.push('/itinerary/plan');
-            },
           ),
       ],
     );
