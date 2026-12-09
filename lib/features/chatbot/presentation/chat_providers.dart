@@ -42,7 +42,12 @@ class ChatController extends Notifier<ChatState> {
       state = ChatState(
         messages: [
           ...messages,
-          ChatMessage(ChatRole.assistant, reply.text, places: reply.places),
+          ChatMessage(
+            ChatRole.assistant,
+            reply.text,
+            places: reply.places,
+            itinerary: reply.itinerary,
+          ),
         ],
       );
     } on ChatException catch (e) {

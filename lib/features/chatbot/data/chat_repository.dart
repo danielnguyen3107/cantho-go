@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../itinerary/data/itinerary_proposal.dart';
+import '../../itinerary/domain/itinerary.dart';
 import '../domain/chat_message.dart';
 
 /// Hợp đồng gọi trợ lý AI. Giao diện không biết phía sau là Gemini hay Mock.
@@ -47,6 +49,7 @@ class SupabaseChatRepository implements ChatRepository {
           stripMarkdown(reply),
           places:
               places is List ? places.whereType<String>().toList() : const [],
+          itinerary: parseItineraryProposal(data?['itinerary']),
         );
       }
       throw const ChatException('Trợ lý chưa trả lời được, thử lại nhé');
@@ -71,6 +74,17 @@ class MockChatRepository implements ChatRepository {
   @override
   Future<ChatReply> ask(List<ChatMessage> history) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
+    final q = history.isEmpty ? '' : history.last.text.toLowerCase();
+    if (q.contains('lịch trình') || q.contains('lên lịch')) {
+      return ChatReply(
+        'Mình xếp sẵn một lịch 1 ngày, bắt đầu sớm để kịp chợ nổi (chế độ Mock). '
+        'Bấm thẻ bên dưới để xem chi tiết.',
+        itinerary: ItineraryRequest(
+          length: TripLength.fullDay,
+          startMinute: ItineraryRequest.suggestedStart(const {}),
+        ),
+      );
+    }
     return const ChatReply('Đây là câu trả lời mẫu (chế độ Mock). '
         'Chạy app với env.json để hỏi trợ lý AI thật.');
   }
