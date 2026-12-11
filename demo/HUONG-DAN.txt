@@ -1,0 +1,12 @@
+CANTHOGO - BAN DEMO WEB
+
+Tren laptop bao cao:
+1. Giai nen CanThoGo-demo.zip (khong chay ngay trong file zip).
+2. Ket noi Internet.
+3. Bam dup chay-demo.bat -> trinh duyet tu mo http://localhost:8080
+4. Giu cua so den mo trong luc demo; dong cua so la tat.
+
+Neu Windows hien canh bao "Windows protected your PC": bam More info -> Run anyway.
+Neu ban do xam: kiem tra Internet; khoa CARTO phai cho phep localhost.
+Neu chatbot cham: Gemini mien phi dang qua tai, hoi lai sau vai giay.
+Khong can cai Flutter, Python hay Docker.
