@@ -49,3 +49,6 @@ app.*.map.json
 
 # Cấu hình bí mật (Supabase URL/key)
 env.json
+
+CanThoGo-demo/
+CanThoGo-demo.zip
