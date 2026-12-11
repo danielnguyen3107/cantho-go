@@ -43,6 +43,8 @@ class _Body extends ConsumerWidget {
   void _showOnMap(BuildContext context, WidgetRef ref) {
     ref.read(selectedClusterProvider.notifier).state =
         place.parentId ?? place.id;
+    // Nút này là "Chỉ đường": bản đồ mở ra sẽ tự tìm và vẽ tuyến tới điểm này.
+    ref.read(pendingRouteProvider.notifier).state = place.id;
     context.go('/map');
   }
 

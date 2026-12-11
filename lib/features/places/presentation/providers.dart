@@ -31,6 +31,10 @@ final childrenProvider = FutureProvider.family<List<Place>, String>(
 /// Cụm đang được chọn trên bản đồ (id địa điểm chính), null = xem toàn bộ.
 final selectedClusterProvider = StateProvider<String?>((ref) => null);
 
+/// Điểm cần chỉ đường ngay khi mở bản đồ (bấm "Chỉ đường" ở trang chi tiết).
+/// Bản đồ đọc xong thì đặt lại null.
+final pendingRouteProvider = StateProvider<String?>((ref) => null);
+
 // ---------------------------------------------------------------------------
 // Tìm kiếm & lọc (tab Khám phá)
 // ---------------------------------------------------------------------------

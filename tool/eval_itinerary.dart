@@ -228,7 +228,7 @@ void main() {
 
   // Tốc độ: lặp nhiều lần kịch bản nặng nhất (1 ngày, không lọc, 5:00).
   const reps = 2000;
-  final heavy = ItineraryRequest(length: TripLength.fullDay, startMinute: 300);
+  const heavy = ItineraryRequest(length: TripLength.fullDay, startMinute: 300);
   final sw = Stopwatch()..start();
   for (var i = 0; i < reps; i++) {
     buildItinerary(heavy, mockPlaces);

@@ -42,6 +42,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   Place? _routeTarget;
   bool _routing = false;
   bool _useDemoLocation = false;
+  bool _handlingPending = false;
 
   /// Điểm đang xem nhanh (thẻ ở đáy bản đồ).
   Place? _selected;
@@ -250,6 +251,22 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       final target = mains.where((m) => m.id == id).firstOrNull;
       if (target != null) _map.move(target.location, 16);
     });
+
+    // Từ trang chi tiết bấm "Chỉ đường" → chọn điểm và tìm tuyến ngay
+    // (chờ khung hình đầu vẽ xong để bản đồ sẵn sàng di chuyển camera).
+    final pendingId = ref.watch(pendingRouteProvider);
+    if (pendingId != null && all.isNotEmpty && !_handlingPending) {
+      _handlingPending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handlingPending = false;
+        if (!mounted) return;
+        ref.read(pendingRouteProvider.notifier).state = null;
+        final p = all.where((x) => x.id == pendingId).firstOrNull;
+        if (p == null) return;
+        setState(() => _selected = p);
+        _directionsTo(p);
+      });
+    }
 
     final showRoute = _route != null && _routeTarget != null;
     final showCard = !showRoute && _selected != null;
