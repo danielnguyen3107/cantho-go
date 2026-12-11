@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme.dart';
+import '../../chatbot/domain/open_hours.dart';
 import '../domain/place.dart';
+import 'place_image.dart';
 import 'providers.dart';
 
 /// Tab Khám phá: tìm kiếm + lọc theo loại trên toàn bộ địa điểm, quán ăn, check-in.
@@ -48,7 +51,18 @@ class _PlacesListScreenState extends ConsumerState<PlacesListScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Khám phá')),
+      appBar: AppBar(
+        toolbarHeight: 72,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Khám phá'),
+            Text('Địa điểm, quán ăn và góc chụp ảnh ở Cần Thơ',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ],
+        ),
+      ),
       body: Column(
         children: [
           Padding(
@@ -169,7 +183,7 @@ class _TypeChips extends ConsumerWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Thẻ địa điểm chính
+// Thẻ địa điểm chính: ảnh bìa lớn, nhãn loại trên ảnh, tên kiểu biển hiệu
 // ---------------------------------------------------------------------------
 class _MainPlaceCard extends StatelessWidget {
   const _MainPlaceCard({required this.place});
@@ -179,40 +193,68 @@ class _MainPlaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = place;
     final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final pal = context.palette;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Card(
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => context.go('/places/${p.id}'),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (p.category != null)
-                  Text(
-                    p.category!,
-                    style: t.labelMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
+          onTap: () => context.push('/places/${p.id}'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
+                children: [
+                  PlaceImage(place: p, height: 160),
+                  if (p.category != null)
+                    Positioned(
+                      left: 12,
+                      top: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: pal.highlight,
+                          borderRadius: BorderRadius.circular(AppRadius.tag),
+                        ),
+                        child: Text(p.category!,
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: pal.onHighlight)),
+                      ),
                     ),
-                  ),
-                const SizedBox(height: 2),
-                Text(p.name, style: t.titleLarge),
-                const SizedBox(height: 4),
-                Text(p.description,
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
-                if (p.bestTime != null) ...[
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    const Icon(Icons.schedule, size: 16),
-                    const SizedBox(width: 4),
-                    Text('Nên đi: ${p.bestTime}'),
-                  ]),
                 ],
-              ],
-            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.name, style: signageStyle(context, size: 24)),
+                    const SizedBox(height: 4),
+                    Text(p.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                    if (p.bestTime != null) ...[
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Icon(Icons.wb_twilight, size: 16, color: cs.primary),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text('Đẹp nhất ${p.bestTime}',
+                              style: t.labelLarge?.copyWith(color: cs.primary)),
+                        ),
+                      ]),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -221,7 +263,7 @@ class _MainPlaceCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Dòng quán ăn / điểm check-in
+// Dòng quán ăn / điểm check-in: ảnh nhỏ, thông tin chính, nút xem bản đồ
 // ---------------------------------------------------------------------------
 class _SubPlaceTile extends ConsumerWidget {
   const _SubPlaceTile({required this.place, this.parentName});
@@ -231,35 +273,75 @@ class _SubPlaceTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = place;
+    final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final isFood = p.type == PlaceType.food;
+    final open = isOpenAt(p.openHours, DateTime.now());
 
     final line1 = isFood
-        ? [p.signatureDish, p.priceRange].whereType<String>().join(' · ')
-        : (p.bestTime != null ? 'Nên đến: ${p.bestTime}' : 'Điểm check-in');
+        ? [p.signatureDish, p.priceRange].whereType<String>().join(', ')
+        : (p.bestTime != null ? 'Đẹp nhất ${p.bestTime}' : 'Điểm chụp ảnh');
 
-    return ListTile(
-      contentPadding: const EdgeInsets.fromLTRB(32, 0, 16, 0),
-      leading: CircleAvatar(
-        backgroundColor: isFood ? cs.tertiaryContainer : cs.secondaryContainer,
-        child: Icon(
-          isFood ? Icons.restaurant : Icons.photo_camera_outlined,
-          color: isFood ? cs.onTertiaryContainer : cs.onSecondaryContainer,
-          size: 20,
+    return InkWell(
+      onTap: () => context.push('/places/${p.id}'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              child: SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: PlaceImage(place: p, height: 64)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(
+                        isFood ? Icons.restaurant : Icons.photo_camera_outlined,
+                        size: 14,
+                        color: cs.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.titleSmall),
+                    ),
+                  ]),
+                  if (line1.isNotEmpty)
+                    Text(line1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySmall),
+                  Text(
+                    [
+                      if (open != null) open ? 'Đang mở' : 'Đã đóng',
+                      if (parentName != null) 'gần $parentName',
+                    ].join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.bodySmall?.copyWith(
+                        color: open == true ? cs.primary : cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Xem trên bản đồ',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () {
+                ref.read(selectedClusterProvider.notifier).state = p.parentId;
+                context.go('/map');
+              },
+            ),
+          ],
         ),
       ),
-      title: Text(p.name),
-      subtitle: Text(
-        [if (line1.isNotEmpty) line1, if (parentName != null) 'Gần $parentName']
-            .join('\n'),
-      ),
-      isThreeLine: line1.isNotEmpty && parentName != null,
-      trailing: const Icon(Icons.map_outlined),
-      onTap: () {
-        // Mở bản đồ, zoom vào cụm chứa điểm này
-        ref.read(selectedClusterProvider.notifier).state = p.parentId;
-        context.go('/map');
-      },
     );
   }
 }
@@ -285,7 +367,9 @@ class _Message extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48),
+            Icon(icon,
+                size: 48,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 12),
             Text(title, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),

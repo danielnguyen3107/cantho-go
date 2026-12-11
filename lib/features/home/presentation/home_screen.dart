@@ -171,12 +171,6 @@ class _SuggestionCard extends StatelessWidget {
 class _QuickActions extends StatelessWidget {
   const _QuickActions();
 
-  void _comingSoon(BuildContext context, String name) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$name: sắp ra mắt')));
-  }
-
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -196,7 +190,7 @@ class _QuickActions extends StatelessWidget {
           _ActionTile(
             icon: Icons.route_outlined,
             label: 'Lịch trình',
-            onTap: () => _comingSoon(context, 'Lịch trình'),
+            onTap: () => context.push('/itinerary'),
           ),
           _ActionTile(
             icon: Icons.chat_bubble_outline,

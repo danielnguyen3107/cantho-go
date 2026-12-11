@@ -22,6 +22,7 @@ class Place {
     this.signatureDish,
     this.priceRange,
     this.images = const [],
+    this.visitMinutes,
   });
 
   final String id; // slug, vd: ben-ninh-kieu
@@ -41,6 +42,10 @@ class Place {
 
   /// URL ảnh đầy đủ, ảnh đầu tiên là ảnh bìa. Rỗng = chưa có ảnh.
   final List<String> images;
+
+  /// Thời gian tham quan / ăn uống dự kiến (phút) — dùng để xếp lịch trình.
+  /// Null = dùng mặc định theo loại điểm.
+  final int? visitMinutes;
 
   bool get isMain => type == PlaceType.main;
 
@@ -68,6 +73,7 @@ class Place {
         tips: j['tips'] as String?,
         signatureDish: j['signature_dish'] as String?,
         priceRange: j['price_range'] as String?,
+        visitMinutes: (j['visit_minutes'] as num?)?.toInt(),
         images: [
           for (final path in (j['images'] as List?) ?? const [])
             if (path is String && path.isNotEmpty)

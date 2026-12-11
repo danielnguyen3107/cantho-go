@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
@@ -7,7 +9,10 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/env.dart';
+import '../../../core/theme.dart';
+import '../../chatbot/domain/open_hours.dart';
 import '../../places/domain/place.dart';
+import '../../places/presentation/place_image.dart';
 import '../../places/presentation/providers.dart';
 import '../data/route_repository.dart';
 
@@ -37,6 +42,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   Place? _routeTarget;
   bool _routing = false;
   bool _useDemoLocation = false;
+
+  /// Điểm đang xem nhanh (thẻ ở đáy bản đồ).
+  Place? _selected;
+
+  /// Lọc loại điểm trên bản đồ; null = tất cả.
+  PlaceType? _filter;
+
+  /// Phóng đủ gần thì hiện tên cạnh marker; xa thì ẩn cho đỡ rối.
+  static const _labelZoom = 14.5;
+  bool _showLabels = false;
 
   /// Lấy vị trí hiện tại. GPS không dùng được → vị trí demo và BÁO cho người dùng
   /// (trước đây lặng lẽ dùng vị trí demo nên tuyến vẽ sai mà không ai biết).
@@ -113,84 +128,109 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         _routeTarget = null;
       });
 
-  void _showPopup(Place p) {
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetCtx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(p.name, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(p.description, maxLines: 3, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 8),
-            if (p.address != null) Text('Địa chỉ: ${p.address}'),
-            if (p.signatureDish != null)
-              Text('Món nổi bật: ${p.signatureDish}'),
-            if (p.priceRange != null) Text('Giá: ${p.priceRange}'),
-            if (p.openHours != null) Text('Mở cửa: ${p.openHours}'),
-            const SizedBox(height: 16),
-            Row(children: [
-              Expanded(
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.directions),
-                  label: const Text('Chỉ đường'),
-                  onPressed: () {
-                    Navigator.pop(sheetCtx);
-                    _directionsTo(p);
-                  },
-                ),
-              ),
-              if (p.isMain) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton(
-                    child: const Text('Xem chi tiết'),
-                    onPressed: () {
-                      Navigator.pop(sheetCtx);
-                      context.go('/places/${p.id}');
-                    },
-                  ),
-                ),
-              ],
-            ]),
+  /// Chọn một điểm: phóng tới đó, tô nổi marker, hiện thẻ xem nhanh ở đáy.
+  void _select(Place p) {
+    if (p.isMain) {
+      ref.read(selectedClusterProvider.notifier).state = p.id;
+    }
+    setState(() => _selected = p);
+    _map.move(p.location, math.max(_map.camera.zoom, 15.5));
+  }
+
+  void _showAll() {
+    ref.read(selectedClusterProvider.notifier).state = null;
+    _clearRoute();
+    setState(() => _selected = null);
+    _map.move(_canThoCenter, 13);
+  }
+
+  /// Các điểm hiện trên bản đồ theo bộ lọc. "Tất cả": điểm chính + quán và
+  /// điểm check-in của cụm đang chọn (bản đồ không rối khi chưa chọn cụm).
+  List<Place> _visible(List<Place> all, String? clusterId) {
+    return switch (_filter) {
+      null => [
+          for (final p in all)
+            if (p.isMain || (clusterId != null && p.parentId == clusterId)) p,
+        ],
+      final type => all.where((p) => p.type == type).toList(),
+    };
+  }
+
+  Marker _marker(Place p) {
+    final cs = Theme.of(context).colorScheme;
+    final pal = context.palette;
+    final selected = _selected?.id == p.id;
+    final (bg, fg) = switch (p.type) {
+      PlaceType.main => (cs.primary, cs.onPrimary),
+      PlaceType.food => (pal.highlight, pal.onHighlight),
+      PlaceType.checkin => (pal.water, Colors.white),
+    };
+    final base = p.isMain ? 40.0 : 32.0;
+    final size = selected ? base + 10 : base;
+    // Tên hiện khi phóng gần, hoặc luôn hiện với điểm đang chọn.
+    final label = _showLabels || selected;
+    const labelH = 22.0;
+    final circle = GestureDetector(
+      onTap: () => _select(p),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        decoration: BoxDecoration(
+          color: bg,
+          shape: BoxShape.circle,
+          border: Border.all(
+              color: selected ? pal.cta : Colors.white,
+              width: selected ? 3 : 2),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x33000000), blurRadius: 4, offset: Offset(0, 2)),
           ],
         ),
+        child: Icon(_iconFor(p), color: fg, size: size * 0.5),
       ),
     );
-  }
-
-  void _selectCluster(Place main) {
-    ref.read(selectedClusterProvider.notifier).state = main.id;
-    _map.move(main.location, 16);
-    _showPopup(main);
-  }
-
-  Marker _marker(Place p, {required bool main}) {
-    final color = switch (p.type) {
-      PlaceType.main => Colors.red,
-      PlaceType.food => Colors.orange,
-      PlaceType.checkin => Colors.purple,
-    };
-    final icon = switch (p.type) {
-      PlaceType.main => Icons.location_on,
-      PlaceType.food => Icons.restaurant,
-      PlaceType.checkin => Icons.photo_camera,
-    };
     return Marker(
       point: p.location,
-      width: main ? 44 : 34,
-      height: main ? 44 : 34,
-      child: GestureDetector(
-        onTap: () => main ? _selectCluster(p) : _showPopup(p),
-        child: main
-            ? Icon(icon, color: color, size: 44)
-            : CircleAvatar(
-                backgroundColor: color,
-                child: Icon(icon, color: Colors.white, size: 18),
+      width: label ? 150 : size,
+      // Chừa khoảng trống phía trên bằng phía dưới để tâm vòng tròn
+      // luôn nằm đúng tọa độ.
+      height: label ? size + labelH * 2 + 4 : size,
+      child: Semantics(
+        button: true,
+        label: p.name,
+        child: !label
+            ? circle
+            : Column(
+                children: [
+                  const SizedBox(height: labelH + 2),
+                  SizedBox(width: size, height: size, child: circle),
+                  const SizedBox(height: 2),
+                  GestureDetector(
+                    onTap: () => _select(p),
+                    child: Container(
+                      height: labelH,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surface
+                            .withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(AppRadius.tag),
+                      ),
+                      child: Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight:
+                              p.isMain ? FontWeight.w700 : FontWeight.w500,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
       ),
     );
@@ -198,32 +238,31 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mains = ref.watch(mainPlacesProvider).valueOrNull ?? [];
+    final all = ref.watch(allPlacesProvider).valueOrNull ?? const <Place>[];
+    final mains = all.where((p) => p.isMain).toList();
     final clusterId = ref.watch(selectedClusterProvider);
-    final children = clusterId == null
-        ? <Place>[]
-        : ref.watch(childrenProvider(clusterId)).valueOrNull ?? [];
     final cluster = mains.where((m) => m.id == clusterId).firstOrNull;
+    final visible = _visible(all, clusterId);
+    final cs = Theme.of(context).colorScheme;
 
-    // Từ trang chi tiết bấm "Xem trên bản đồ" → zoom vào cụm đó.
+    // Từ trang khác bấm "Chỉ đường"/"Xem trên bản đồ" → phóng vào cụm đó.
     ref.listen(selectedClusterProvider, (_, id) {
       final target = mains.where((m) => m.id == id).firstOrNull;
       if (target != null) _map.move(target.location, 16);
     });
 
+    final showRoute = _route != null && _routeTarget != null;
+    final showCard = !showRoute && _selected != null;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(cluster?.name ?? 'Bản đồ'),
         actions: [
-          if (clusterId != null)
+          if (clusterId != null || _selected != null)
             IconButton(
               tooltip: 'Xem toàn bộ',
               icon: const Icon(Icons.zoom_out_map),
-              onPressed: () {
-                ref.read(selectedClusterProvider.notifier).state = null;
-                _clearRoute();
-                _map.move(_canThoCenter, 13);
-              },
+              onPressed: _showAll,
             ),
           PopupMenuButton<bool>(
             icon: const Icon(Icons.more_vert),
@@ -249,6 +288,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           options: MapOptions(
             initialCenter: cluster?.location ?? _canThoCenter,
             initialZoom: cluster == null ? 13 : 16,
+            // Chạm vào chỗ trống → đóng thẻ xem nhanh.
+            onTap: (_, __) {
+              if (_selected != null) setState(() => _selected = null);
+            },
+            // Chỉ vẽ lại khi vượt ngưỡng hiện tên, không vẽ lại mỗi lần kéo.
+            onPositionChanged: (camera, _) {
+              final show = camera.zoom >= _labelZoom;
+              if (show != _showLabels) setState(() => _showLabels = show);
+            },
           ),
           children: [
             TileLayer(
@@ -264,14 +312,14 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               errorTileCallback: (tile, error, stackTrace) => debugPrint(
                   '[Map] Không tải được ô ${tile.coordinates}: $error'),
             ),
-            if (cluster != null)
+            if (cluster != null && _filter == null)
               CircleLayer(circles: [
                 CircleMarker(
                   point: cluster.location,
                   radius: 700,
                   useRadiusInMeter: true,
-                  color: Colors.teal.withValues(alpha: 0.08),
-                  borderColor: Colors.teal,
+                  color: cs.primary.withValues(alpha: 0.07),
+                  borderColor: cs.primary.withValues(alpha: 0.6),
                   borderStrokeWidth: 1,
                 ),
               ]),
@@ -287,11 +335,19 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     pattern: const StrokePattern.dotted(),
                   ),
                 Polyline(
-                    points: _route!.points, strokeWidth: 5, color: Colors.blue),
+                    points: _route!.points,
+                    strokeWidth: 5,
+                    color: Colors.blue,
+                    borderStrokeWidth: 2,
+                    borderColor: Colors.white),
               ]),
             MarkerLayer(markers: [
-              ...children.map((c) => _marker(c, main: false)),
-              ...mains.map((m) => _marker(m, main: true)),
+              // Điểm chính vẽ sau để nằm trên; điểm đang chọn vẽ cuối cùng.
+              for (final p in visible.where((p) => !p.isMain)) _marker(p),
+              for (final p in visible.where((p) => p.isMain)) _marker(p),
+              if (_selected != null &&
+                  !visible.any((p) => p.id == _selected!.id))
+                _marker(_selected!),
               if (_me != null)
                 Marker(
                   point: _me!,
@@ -312,8 +368,28 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ]),
           ],
         ),
-        if (_routing) const LinearProgressIndicator(),
-        if (_route != null && _routeTarget != null)
+        Positioned(
+          top: 8,
+          left: 0,
+          right: 0,
+          child: _FilterChips(
+            selected: _filter,
+            counts: {
+              for (final t in PlaceType.values)
+                t: all.where((p) => p.type == t).length,
+            },
+            onSelected: (t) => setState(() {
+              _filter = t;
+              if (_selected != null && t != null && _selected!.type != t) {
+                _selected = null;
+              }
+            }),
+          ),
+        ),
+        if (_routing)
+          const Positioned(
+              top: 0, left: 0, right: 0, child: LinearProgressIndicator()),
+        if (showRoute)
           Positioned(
             left: 12,
             right: 12,
@@ -324,10 +400,29 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               onClose: _clearRoute,
             ),
           ),
+        if (showCard)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: _PlaceQuickCard(
+              key: ValueKey(_selected!.id),
+              place: _selected!,
+              routing: _routing,
+              onClose: () => setState(() => _selected = null),
+              onDirections: () => _directionsTo(_selected!),
+              onDetails: () => context.push('/places/${_selected!.id}'),
+            ),
+          ),
       ]),
-      // Có thẻ tuyến → đẩy nút lên trên thẻ (không che nút trên AppBar).
+      // Có thẻ ở đáy → đẩy nút định vị lên trên thẻ.
       floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: _route != null ? 72 : 0),
+        padding: EdgeInsets.only(
+            bottom: showCard
+                ? 156
+                : showRoute
+                    ? 112
+                    : 0),
         child: FloatingActionButton(
           tooltip: 'Vị trí của tôi',
           onPressed: _locateMe,
@@ -338,8 +433,222 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   }
 }
 
-/// Thẻ thông tin tuyến: giữ trên màn hình đến khi người dùng đóng
-/// (trước đây chỉ hiện SnackBar vài giây rồi mất).
+/// Biểu tượng theo loại và danh mục: ghe cho sông nước, đình cho di tích…
+IconData _iconFor(Place p) {
+  final c = (p.category ?? '').toLowerCase();
+  return switch (p.type) {
+    PlaceType.food => Icons.ramen_dining,
+    PlaceType.checkin => Icons.photo_camera,
+    PlaceType.main when c.contains('sông') || c.contains('chợ') =>
+      Icons.sailing,
+    PlaceType.main when c.contains('lịch sử') || c.contains('văn hóa') =>
+      Icons.account_balance,
+    PlaceType.main => Icons.location_city,
+  };
+}
+
+/// Chip lọc nổi trên bản đồ, cùng kiểu với tab Khám phá.
+class _FilterChips extends StatelessWidget {
+  const _FilterChips({
+    required this.selected,
+    required this.counts,
+    required this.onSelected,
+  });
+
+  final PlaceType? selected;
+  final Map<PlaceType, int> counts;
+  final ValueChanged<PlaceType?> onSelected;
+
+  static const _options = <(PlaceType?, String, IconData)>[
+    (null, 'Tất cả', Icons.layers_outlined),
+    (PlaceType.main, 'Địa điểm', Icons.location_city),
+    (PlaceType.food, 'Quán ăn', Icons.ramen_dining),
+    (PlaceType.checkin, 'Check-in', Icons.photo_camera_outlined),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        scrollDirection: Axis.horizontal,
+        itemCount: _options.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final (type, label, icon) = _options[i];
+          final on = selected == type;
+          return ChoiceChip(
+            avatar: Icon(icon,
+                size: 16, color: on ? cs.onPrimary : cs.onSurfaceVariant),
+            label: Text(type == null ? label : '$label (${counts[type] ?? 0})'),
+            selected: on,
+            showCheckmark: false,
+            selectedColor: cs.primary,
+            backgroundColor: cs.surface,
+            labelStyle: TextStyle(color: on ? cs.onPrimary : cs.onSurface),
+            elevation: 2,
+            shadowColor: const Color(0x33000000),
+            side: BorderSide(color: on ? cs.primary : cs.outlineVariant),
+            onSelected: (_) => onSelected(type),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Thẻ xem nhanh ở đáy bản đồ khi chạm một marker: ảnh, tên, trạng thái mở
+/// cửa, thông tin chính và hai nút Chỉ đường / Xem chi tiết.
+class _PlaceQuickCard extends StatelessWidget {
+  const _PlaceQuickCard({
+    super.key,
+    required this.place,
+    required this.routing,
+    required this.onClose,
+    required this.onDirections,
+    required this.onDetails,
+  });
+
+  final Place place;
+  final bool routing;
+  final VoidCallback onClose;
+  final VoidCallback onDirections;
+  final VoidCallback onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final pal = context.palette;
+    final p = place;
+    final open = isOpenAt(p.openHours, DateTime.now());
+    final kind = switch (p.type) {
+      PlaceType.main => p.category ?? 'Địa điểm',
+      PlaceType.food => 'Quán ăn',
+      PlaceType.checkin => 'Điểm chụp ảnh',
+    };
+    final info = switch (p.type) {
+      PlaceType.food =>
+        [p.signatureDish, p.priceRange].whereType<String>().join(', '),
+      _ => p.bestTime != null ? 'Đẹp nhất ${p.bestTime}' : '',
+    };
+
+    return Material(
+      color: cs.surface,
+      elevation: 6,
+      shadowColor: const Color(0x55000000),
+      borderRadius: BorderRadius.circular(AppRadius.sheet),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              onTap: onDetails,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    child: SizedBox(
+                        width: 76,
+                        height: 76,
+                        child: PlaceImage(place: p, height: 76)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Flexible(
+                            child: Text(kind,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    t.labelMedium?.copyWith(color: cs.primary)),
+                          ),
+                          if (open != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: open
+                                    ? pal.highlight
+                                    : cs.surfaceContainerHighest,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.tag),
+                              ),
+                              child: Text(open ? 'Đang mở' : 'Đã đóng',
+                                  style: t.labelSmall?.copyWith(
+                                      color: open
+                                          ? pal.onHighlight
+                                          : cs.onSurfaceVariant)),
+                            ),
+                          ],
+                        ]),
+                        const SizedBox(height: 2),
+                        Text(p.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.titleMedium),
+                        if (info.isNotEmpty)
+                          Text(info,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Row(children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: ctaButtonStyle(context),
+                    onPressed: routing ? null : onDirections,
+                    icon: routing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.directions),
+                    label: const Text('Chỉ đường'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onDetails,
+                    child: const Text('Xem chi tiết'),
+                  ),
+                ),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Thẻ thông tin tuyến: giữ trên màn hình đến khi người dùng đóng.
 class _RouteCard extends StatelessWidget {
   const _RouteCard({
     required this.target,
@@ -353,20 +662,60 @@ class _RouteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
     final km = (route.distanceMeters / 1000).toStringAsFixed(1);
     final min = (route.durationSeconds / 60).round();
-    return Card(
-      elevation: 4,
-      child: ListTile(
-        leading: const Icon(Icons.directions_car),
-        title: Text(target.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text('$km km · khoảng $min phút', style: t.bodyMedium),
-        trailing: IconButton(
-          tooltip: 'Xóa tuyến',
-          icon: const Icon(Icons.close),
-          onPressed: onClose,
+    final water = context.palette.water;
+    return Material(
+      color: cs.surface,
+      elevation: 6,
+      shadowColor: const Color(0x55000000),
+      borderRadius: BorderRadius.circular(AppRadius.sheet),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: water, width: 5)),
         ),
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        child: Row(children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: water.withValues(alpha: 0.15),
+            child: Icon(Icons.directions, color: water),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Đến ${target.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                Text.rich(TextSpan(children: [
+                  TextSpan(
+                      text: '$min',
+                      style: t.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  TextSpan(text: ' phút   ', style: t.bodyMedium),
+                  TextSpan(
+                      text: km,
+                      style:
+                          t.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                  TextSpan(text: ' km', style: t.bodyMedium),
+                ])),
+                Text('Đường theo bản đồ, thời gian ước tính',
+                    style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Xóa tuyến',
+            icon: const Icon(Icons.close),
+            onPressed: onClose,
+          ),
+        ]),
       ),
     );
   }

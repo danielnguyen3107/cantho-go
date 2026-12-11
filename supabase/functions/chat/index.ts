@@ -408,6 +408,31 @@ const TOOLS = [{
       },
     },
     {
+      // CÔNG CỤ PHÍA APP (client-side tool): server KHÔNG tự xếp lịch. Model chỉ
+      // điền tham số; app nhận tham số và chạy bộ xếp lịch bằng luật (Dart, có
+      // test) rồi hiện thẻ lịch trình. Một bộ luật dùng chung cho màn Lịch trình
+      // và chatbot → lịch trong chat luôn khớp lịch trong app.
+      name: "propose_itinerary",
+      description:
+        "Đề xuất lịch trình tham quan Cần Thơ. Gọi khi người dùng muốn lên lịch, " +
+        "lịch trình, kế hoạch đi chơi nửa ngày/1 ngày. App sẽ tự xếp chi tiết và " +
+        "hiện thẻ lịch trình; bạn chỉ chọn tham số phù hợp với mong muốn người dùng.",
+      parameters: {
+        type: "object",
+        properties: {
+          length: { type: "string", enum: ["half_day", "full_day"], description: "Thời lượng; không rõ thì full_day" },
+          interests: {
+            type: "array",
+            items: { type: "string", enum: ["river", "history", "food", "checkin"] },
+            description: "Sở thích: river=sông nước/chợ nổi, history=lịch sử văn hóa, food=ẩm thực, checkin=chụp ảnh. Không rõ thì để trống",
+          },
+          start_time: { type: "string", description: "Giờ bắt đầu dạng HH:MM nếu người dùng nói rõ, không thì bỏ trống" },
+          transport: { type: "string", enum: ["motorbike", "car", "walk"], description: "Phương tiện; không rõ thì motorbike" },
+        },
+        required: ["length"],
+      },
+    },
+    {
       name: "is_open_now",
       description: "Kiểm tra một địa điểm có đang mở cửa vào lúc này (giờ Việt Nam) hay không.",
       parameters: {
@@ -456,9 +481,40 @@ export function openStatus(openHours: string | null, now: Date) {
 
 type ToolTrace = { name: string; args: Record<string, unknown>; ms: number; hits?: number; error?: string };
 
+/// Chuẩn hóa tham số lịch trình model đưa ra (không tin tuyệt đối vào model).
+type ItineraryProposal = { length: string; interests: string[]; start_time: string | null; transport: string };
+function normalizeItinerary(args: Record<string, unknown>): ItineraryProposal {
+  const pick = (v: unknown, ok: string[], d: string) => (typeof v === "string" && ok.includes(v) ? v : d);
+  const interests = Array.isArray(args.interests)
+    ? [...new Set(args.interests.filter((i): i is string =>
+        typeof i === "string" && ["river", "history", "food", "checkin"].includes(i)))]
+    : [];
+  const t = typeof args.start_time === "string" ? args.start_time.trim() : "";
+  const m = /^(\d{1,2})[:h](\d{2})?$/.exec(t);
+  const start = m && Number(m[1]) <= 23 && Number(m[2] ?? 0) <= 59
+    ? `${m[1].padStart(2, "0")}:${(m[2] ?? "00")}`
+    : null;
+  return {
+    length: pick(args.length, ["half_day", "full_day"], "full_day"),
+    interests,
+    start_time: start,
+    transport: pick(args.transport, ["motorbike", "car", "walk"], "motorbike"),
+  };
+}
+
 async function runTool(
   apiKey: string, name: string, args: Record<string, unknown>, found: Set<string>,
+  out: { itinerary?: ItineraryProposal } = {},
 ): Promise<unknown> {
+  if (name === "propose_itinerary") {
+    out.itinerary = normalizeItinerary(args);
+    return {
+      ok: true,
+      params: out.itinerary,
+      note: "App sẽ hiện thẻ lịch trình chi tiết (giờ từng điểm, bữa ăn, bản đồ) ngay dưới câu trả lời. " +
+        "Đừng tự liệt kê lịch theo giờ; chỉ giới thiệu 1-2 câu và mời người dùng bấm thẻ để xem, bỏ bớt điểm hoặc lưu lại.",
+    };
+  }
   const catalog = await loadCatalog();
   const bySlug = (slug: unknown) => catalog.find((p) => p.slug === slug);
 
@@ -509,6 +565,7 @@ CÁCH LÀM VIỆC:
 - search_places: tìm theo nội dung; muốn tìm "gần" một địa điểm thì truyền near_slug; muốn chỉ quán ăn thì type=food.
 - get_place: khi đã biết đúng địa điểm và cần đủ chi tiết.
 - is_open_now: khi người dùng hỏi "bây giờ / còn mở không".
+- propose_itinerary: khi người dùng muốn lên lịch trình / kế hoạch đi chơi. KHÔNG tự viết lịch theo giờ; app sẽ hiện thẻ lịch trình.
 - Có thể gọi nhiều công cụ; dừng khi đã đủ thông tin.
 
 QUY TẮC:
@@ -525,7 +582,9 @@ DANH MỤC ĐỊA ĐIỂM (chỉ tên và slug, chi tiết phải tra bằng cô
 ${catalog.map((p) => `- ${p.name} | slug=${p.slug} | ${p.type}${p.parent_slug ? ` | thuộc cụm ${p.parent_slug}` : ""}`).join("\n")}
 `.trim();
 
-type AgentResult = LlmResult & { tools: ToolTrace[]; rounds: number; places: string[] };
+type AgentResult = LlmResult & {
+  tools: ToolTrace[]; rounds: number; places: string[]; itinerary?: ItineraryProposal;
+};
 
 async function runAgentic(apiKey: string, messages: Msg[]): Promise<AgentResult> {
   const catalog = await loadCatalog();
@@ -533,6 +592,7 @@ async function runAgentic(apiKey: string, messages: Msg[]): Promise<AgentResult>
   const contents = toContents(messages);
   const tools: ToolTrace[] = [];
   const found = new Set<string>();
+  const out: { itinerary?: ItineraryProposal } = {};
   let promptTokens = 0, outputTokens = 0, llmMs = 0, attempts = 0;
   let last: LlmResult | null = null;
 
@@ -549,7 +609,7 @@ async function runAgentic(apiKey: string, messages: Msg[]): Promise<AgentResult>
       .map((p) => p.functionCall as { name: string; args?: Record<string, unknown> } | undefined)
       .filter((c): c is { name: string; args?: Record<string, unknown> } => !!c);
     if (calls.length === 0) {
-      return { ...r, promptTokens, outputTokens, llmMs, attempts, tools, rounds: round, places: [...found] };
+      return { ...r, promptTokens, outputTokens, llmMs, attempts, tools, rounds: round, places: [...found], itinerary: out.itinerary };
     }
 
     // Giữ nguyên phần model trả về (kể cả chữ ký suy luận nếu có) rồi chạy công cụ song song.
@@ -558,10 +618,10 @@ async function runAgentic(apiKey: string, messages: Msg[]): Promise<AgentResult>
       const t0 = Date.now();
       const args = c.args ?? {};
       try {
-        const out = await runTool(apiKey, c.name, args, found);
-        const hits = (out as { results?: unknown[] })?.results?.length;
+        const res = await runTool(apiKey, c.name, args, found, out);
+        const hits = (res as { results?: unknown[] })?.results?.length;
         tools.push({ name: c.name, args, ms: Date.now() - t0, ...(hits != null ? { hits } : {}) });
-        return { functionResponse: { name: c.name, response: out as Record<string, unknown> } };
+        return { functionResponse: { name: c.name, response: res as Record<string, unknown> } };
       } catch (e) {
         tools.push({ name: c.name, args, ms: Date.now() - t0, error: String(e).slice(0, 120) });
         return { functionResponse: { name: c.name, response: { error: "Công cụ tạm lỗi" } } };
@@ -571,7 +631,7 @@ async function runAgentic(apiKey: string, messages: Msg[]): Promise<AgentResult>
   }
   // Hết số vòng mà vẫn chưa có chữ (hiếm) → coi như lỗi để chuyển sang chế độ xuống cấp.
   if (last?.reply) {
-    return { ...last, promptTokens, outputTokens, llmMs, attempts, tools, rounds: MAX_TOOL_ROUNDS, places: [...found] };
+    return { ...last, promptTokens, outputTokens, llmMs, attempts, tools, rounds: MAX_TOOL_ROUNDS, places: [...found], itinerary: out.itinerary };
   }
   throw new LlmError(502, "agent: no final answer", attempts);
 }
@@ -667,7 +727,8 @@ Deno.serve(async (req) => {
     }
     const r = await pending as LlmResult & Partial<AgentResult>;
     if (!r.reply) throw new LlmError(502, "empty reply", r.attempts);
-    if (cacheKey) cachePut(cacheKey, question, r.reply, r.model, r.places ?? []);
+    // Câu trả lời có đề xuất lịch trình thì không cache (bảng cache chưa có cột này).
+    if (cacheKey && !r.itinerary) cachePut(cacheKey, question, r.reply, r.model, r.places ?? []);
 
     log({
       client_hash: clientHash, status: 200, outcome: "ok", model: r.model,
@@ -676,7 +737,8 @@ Deno.serve(async (req) => {
       mode, rounds: r.rounds, tool_calls: r.tools,
     });
     // places: slug các địa điểm công cụ đã tìm thấy → app có thể hiện thẻ bấm được.
-    return json({ reply: r.reply, mode, places: r.places ?? [] });
+    // itinerary: tham số lịch trình (nếu model gọi propose_itinerary) → app tự xếp lịch.
+    return json({ reply: r.reply, mode, places: r.places ?? [], ...(r.itinerary ? { itinerary: r.itinerary } : {}) });
   } catch (e) {
     // LLM lỗi → thử chế độ xuống cấp trước khi báo lỗi cho người dùng.
     if (e instanceof LlmError) {
